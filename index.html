@@ -360,3 +360,869 @@ body{padding-bottom:96px;overscroll-behavior-y:contain}
     </div>
   </div>
 </div>
+<script type="module">
+// ===== MOSO 2: FIREBASE + KLIYAN + ADMIN + NOTIF =====
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getDatabase, ref, set, get, push, update, remove, onValue
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD0xOXL-9_10xoNv3P21IE4wgIezr9YMmY",
+  authDomain: "deralex-shop.firebaseapp.com",
+  databaseURL: "https://deralex-shop-default-rtdb.firebaseio.com",
+  projectId: "deralex-shop",
+  storageBucket: "deralex-shop.firebasestorage.app",
+  messagingSenderId: "983420236065",
+  appId: "1:983420236065:web:e0abb837d2e11691f84e60"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// ===== KONSTANT =====
+const ADMIN_PASS = "DERALEX-18";
+const FREE_SHIP_MIN = 2000;
+const CATS = [
+  { id: "Rad", label: "Rad", icon: "👕", cls: "cat-peach" },
+  { id: "Sak", label: "Sak", icon: "👜", cls: "cat-blue" },
+  { id: "Soulye", label: "Soulye", icon: "👟", cls: "cat-yellow" },
+  { id: "Bote", label: "Bote", icon: "👢", cls: "cat-pink" },
+  { id: "Elektwonik", label: "Elektwonik", icon: "📱", cls: "cat-blue" },
+  { id: "Kado", label: "Kado", icon: "🎁", cls: "cat-yellow" }
+];
+
+// ===== ETA GLOBAL =====
+let currentUser = null;
+let userData = {};
+let products = {};
+let cart = JSON.parse(localStorage.getItem("deralex_cart") || "[]");
+let favs = JSON.parse(localStorage.getItem("deralex_favs") || "[]");
+let activeCoupon = null;
+let currentCategory = "Tout";
+let currentFilter = "tout";
+let searchTerm = "";
+let isAdmin = false;
+let heroIndex = 0;
+let flashEnd = Date.now() + 2 * 3600 * 1000 + 14 * 60 * 1000 + 36 * 1000;
+
+// ===== UTIL =====
+function $(id) { return document.getElementById(id); }
+function fmt(n) { return Number(n || 0).toLocaleString("fr-FR") + " HTG"; }
+function fmtNum(n) { return Number(n || 0).toLocaleString("fr-FR"); }
+function discountPct(price, oldPrice) {
+  if (!oldPrice || oldPrice <= price) return 0;
+  return Math.round(((oldPrice - price) / oldPrice) * 100);
+}
+function toast(msg, ms = 2600) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.add("hidden"), ms);
+}
+function vibrate(pat = [80, 40, 80]) { if (navigator.vibrate) navigator.vibrate(pat); }
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = 880; g.gain.value = 0.1;
+    o.start(); o.stop(ctx.currentTime + 0.15);
+  } catch (e) {}
+}
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function randCode(n = 5) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < n; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+function normPhone(p) {
+  p = String(p || "").trim().replace(/[^0-9+]/g, "");
+  if (p.startsWith("+")) p = p.slice(1);
+  return p;
+}
+function openImg(src) { $("imgFullSrc").src = src; $("imgFullOverlay").style.display = "flex"; }
+function notifyAdmin(text, type = "info") {
+  push(ref(db, "adminNotifications"), { type, text, at: Date.now(), read: false });
+  push(ref(db, "activity"), { type, text, at: Date.now() });
+  beep(); vibrate();
+}
+
+// ===== AUTH (Realtime Database — san erè Firebase Auth) =====
+window.switchAuth = function (mode) {
+  $("tabBtnLogin").classList.toggle("active", mode === "login");
+  $("tabBtnReg").classList.toggle("active", mode === "reg");
+  $("loginForm").classList.toggle("hidden", mode !== "login");
+  $("regForm").classList.toggle("hidden", mode !== "reg");
+};
+
+window.doRegister = async function () {
+  const name = $("rgName").value.trim();
+  const phoneRaw = $("rgPhone").value.trim();
+  const zone = $("rgZone").value;
+  const addr = $("rgAddr").value.trim();
+  const pass = $("rgPass").value.trim();
+  const refCode = $("rgRef").value.trim();
+  const phone = normPhone(phoneRaw);
+
+  if (!name || !phone || !addr) return toast("Remplissez nom, téléphone et adresse");
+  if (!/^\d{4}$/.test(pass)) return toast("Le code doit être 4 chiffres");
+
+  // Vérifier si le numéro existe déjà
+  const snap = await get(ref(db, "users"));
+  const users = snap.val() || {};
+  const exists = Object.values(users).some(u => normPhone(u.phone) === phone);
+  if (exists) return toast("Ce numéro a déjà un compte ! Connectez-vous ou utilisez un autre numéro.", 4000);
+
+  const uid = "U-" + Date.now().toString(36).toUpperCase() + "-" + randCode(3);
+  const welcomeCode = "WELCOME-" + randCode(5);
+  const myRef = "REF-" + uid.slice(0, 5).toUpperCase();
+
+  userData = {
+    uid, name, phone: "+" + phone, zone, addr, pass,
+    refCode: myRef, referredBy: refCode || null,
+    points: 0, createdAt: Date.now(), lastCheckin: 0, welcomeCode
+  };
+  await set(ref(db, "users/" + uid), userData);
+  await set(ref(db, "userCoupons/" + uid + "/welcome"), {
+    code: welcomeCode, type: "percent", value: 10, minOrder: 1000,
+    maxDiscount: 500, used: false, usedAt: 0, reason: "welcome", createdAt: Date.now()
+  });
+  localStorage.setItem("deralex_uid", uid);
+  notifyAdmin(`🆕 Nouveau client : ${name} (+${phone}) — Bonus bienvenue : ${welcomeCode}`, "new_user");
+  toast("Compte créé ! Bonus : " + welcomeCode, 4000);
+  enterApp();
+};
+
+window.doLogin = async function () {
+  const phone = normPhone($("liPhone").value);
+  const pass = $("liPass").value.trim();
+  if (!phone || !pass) return toast("Remplissez téléphone et code");
+  const snap = await get(ref(db, "users"));
+  const users = snap.val() || {};
+  const found = Object.values(users).find(u => normPhone(u.phone) === phone && String(u.pass) === pass);
+  if (!found) return toast("Numéro ou code incorrect", 3000);
+  userData = found;
+  currentUser = { uid: found.uid };
+  localStorage.setItem("deralex_uid", found.uid);
+  enterApp();
+  toast("Bienvenue " + found.name + " ✅");
+};
+
+window.doLogout = function () {
+  localStorage.removeItem("deralex_uid");
+  location.reload();
+};
+
+async function restoreSession() {
+  const uid = localStorage.getItem("deralex_uid");
+  if (!uid) return;
+  const snap = await get(ref(db, "users/" + uid));
+  if (snap.exists()) {
+    userData = snap.val();
+    currentUser = { uid };
+    enterApp();
+  }
+}
+
+function enterApp() {
+  $("authScreen").classList.add("hidden");
+  $("appScreen").classList.remove("hidden");
+  renderHomeCats();
+  renderCatGrid();
+  renderProfile();
+  listenProducts();
+  listenUserData();
+  listenChat();
+  listenOrders();
+  listenNotifs();
+  startTimers();
+  updateCartUI();
+  renderFavs();
+}
+
+// ===== NAV =====
+window.showTab = function (tab) {
+  ["accueil", "kategori", "favs", "cart", "profil", "admin"].forEach(t => {
+    const el = $("tab-" + t);
+    if (el) el.classList.toggle("hidden", t !== tab);
+  });
+  document.querySelectorAll("#bottomNav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  if (tab === "cart") renderCart();
+  if (tab === "favs") renderFavs();
+  if (tab === "kategori") renderCatGrid();
+  if (tab === "admin") adminTab("products");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+// ===== CATÉGORIES =====
+function renderHomeCats() {
+  $("homeCats").innerHTML = CATS.map(c => `
+    <div class="cat" onclick="filterByCat('${c.id}')">
+      <div class="cc ${c.cls}">${c.icon}</div><span>${c.label}</span>
+    </div>`).join("");
+}
+window.filterByCat = function (catId) {
+  currentCategory = catId;
+  showTab("kategori");
+  renderCatGrid();
+  renderCatProducts();
+};
+function renderCatGrid() {
+  $("catGrid").innerHTML = CATS.map(c => `
+    <div class="cat" onclick="filterByCat('${c.id}')" style="padding:10px 0;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(11,27,58,.07)">
+      <div class="cat-circle ${c.cls}">${c.icon}</div>
+      <span style="font-size:13px;font-weight:700">${c.label}</span>
+    </div>`).join("");
+}
+function renderCatProducts() {
+  const g = $("catProducts");
+  const list = Object.values(products || {}).filter(p => p && p.name && p.price);
+  const filtered = currentCategory === "Tout" ? list : list.filter(p => (p.category || "") === currentCategory);
+  if (!filtered.length) { g.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="ico">📦</div><div>Aucun produit dans cette catégorie pour le moment.</div></div>`; return; }
+  g.innerHTML = filtered.map(p => productCardHTML(p)).join("");
+}
+
+// ===== PRODUITS =====
+function productCardHTML(p) {
+  const pct = discountPct(p.price, p.oldPrice);
+  const isFav = favs.includes(p.id);
+  const freeShip = Number(p.price) >= FREE_SHIP_MIN;
+  const remain = Number(p.remain || 0);
+  const stockPct = Math.min(100, (remain / 20) * 100);
+  const photo = p.image || (p.images && p.images[0]) || "";
+  const priceStr = fmt(p.price);
+  const oldStr = p.oldPrice && p.oldPrice > p.price ? fmtNum(p.oldPrice) : "";
+  return `
+  <div class="c p" onclick="openProduct('${p.id}')">
+    <div class="ph">
+      ${photo ? `<img src="${esc(photo)}" alt="${esc(p.name)}" onerror="this.style.display='none'">` : `<span>Foto ${esc((p.category || "produit").toLowerCase())}</span>`}
+      ${pct > 0 ? `<span class="bd">-${pct}%</span>` : ""}
+      <button class="favb" onclick="event.stopPropagation();toggleFav('${p.id}')">${isFav ? "❤️" : "🤍"}</button>
+    </div>
+    <div class="t">${esc(p.name || "Produit")}</div>
+    <div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap">
+      <span class="pr">${priceStr}</span>${oldStr ? `<span class="o">${oldStr}</span>` : ""}
+    </div>
+    ${remain > 0 ? `<div style="height:6px;background:#eee;border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:6px;background:#E53935;width:${stockPct}%;border-radius:3px"></div></div><div class="n" style="margin-top:4px">Seulement ${remain} restant</div>` : `<span class="urgent" style="margin-top:4px">Épuisé</span>`}
+    ${freeShip ? `<span class="v" style="margin-top:4px">Livraison gratuite</span>` : ""}
+  </div>`;
+}
+
+let unsubProducts = null;
+function listenProducts() {
+  if (unsubProducts) unsubProducts();
+  unsubProducts = onValue(ref(db, "products"), (snap) => {
+    products = snap.val() || {};
+    renderProducts();
+    renderFlash();
+    if (!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
+    renderFavs();
+  });
+}
+
+function renderProducts() {
+  const g = $("productGrid");
+  let list = Object.values(products || {}).filter(p => p && p.name && p.price);
+  if (searchTerm) {
+    const s = searchTerm.toLowerCase();
+    list = list.filter(p => (p.name || "").toLowerCase().includes(s) || (p.category || "").toLowerCase().includes(s));
+  }
+  if (currentFilter === "nouvo") list = list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (currentFilter === "popilè") list = list.sort((a, b) => (b.sold || 0) - (a.sold || 0));
+  if (!list.length) {
+    g.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="ico">🛍️</div><div>Aucun produit pour le moment. Les nouveaux produits apparaîtront ici automatiquement.</div></div>`;
+    return;
+  }
+  g.innerHTML = list.map(p => productCardHTML(p)).join("");
+}
+
+function renderFlash() {
+  const box = $("flashSale");
+  const list = Object.values(products || {}).filter(p => p && p.name && p.price);
+  if (!list.length) { $("flashSec").classList.add("hidden"); return; }
+  $("flashSec").classList.remove("hidden");
+  box.innerHTML = list.slice(0, 12).map(p => productCardHTML(p)).join("");
+}
+
+let searchTm = null;
+window.debouncedSearch = function () {
+  clearTimeout(searchTm);
+  searchTm = setTimeout(() => {
+    searchTerm = $("searchInput").value.trim();
+    renderProducts();
+    showTab("accueil");
+  }, 250);
+};
+
+// ===== DÉTAIL PRODUIT =====
+window.openProduct = function (id) {
+  const p = products[id];
+  if (!p) return;
+  const pct = discountPct(p.price, p.oldPrice);
+  const imgs = p.images && p.images.length ? p.images : (p.image ? [p.image] : []);
+  const sizes = (p.sizes || "").split(",").map(s => s.trim()).filter(Boolean);
+  const colors = (p.colors || "").split(",").map(s => s.trim()).filter(Boolean);
+  const freeShip = Number(p.price) >= FREE_SHIP_MIN;
+  const remain = Number(p.remain || 0);
+  $("pmContent").innerHTML = `
+    <div class="ph" style="margin-bottom:10px">
+      ${imgs[0] ? `<img src="${esc(imgs[0])}" onclick="openImg('${esc(imgs[0])}')">` : `<span>📦</span>`}
+      ${pct > 0 ? `<span class="bd">-${pct}%</span>` : ""}
+    </div>
+    ${p.video ? `<div class="vid-box"><video controls src="${esc(p.video)}"></video></div>` : ""}
+    <div style="font-size:18px;font-weight:800">${esc(p.name)}</div>
+    <div class="n" style="margin:4px 0">⭐ ${p.rating || "4.8"} · ${p.sold || 0} vendus · Catégorie : ${esc(p.category || "")}</div>
+    <div class="preview-box">
+      <div class="prev-row">
+        <span class="prev-pr">${fmt(p.price)}</span>
+        ${p.oldPrice && p.oldPrice > p.price ? `<span class="prev-old">${fmt(p.oldPrice)}</span><span class="prev-bd">-${pct}%</span>` : ""}
+      </div>
+      ${p.oldPrice && p.oldPrice > p.price ? `<div class="prev-eco">Économie : ${fmt(p.oldPrice - p.price)}</div>` : ""}
+    </div>
+    ${freeShip ? `<span class="v">🚚 Livraison gratuite</span>` : ""}
+    ${remain > 0 ? `<span class="urgent">⚠️ Seulement ${remain} restant</span>` : `<span class="urgent">Épuisé</span>`}
+    <div class="n" style="margin:10px 0">${esc(p.desc || "Produit de bonne qualité, disponible maintenant.")}</div>
+    ${sizes.length ? `<div style="font-size:13px;font-weight:700;margin:8px 0 4px">Tailles :</div><div id="sizeList">${sizes.map((s, i) => `<span class="size-btn ${i === 0 ? "sel" : ""}" onclick="pickSize(this)">${esc(s)}</span>`).join("")}</div>` : ""}
+    ${colors.length ? `<div style="font-size:13px;font-weight:700;margin:8px 0 4px">Couleurs :</div><div id="colorList">${colors.map((c, i) => `<span class="size-btn ${i === 0 ? "sel" : ""}" onclick="pickColor(this)">${esc(c)}</span>`).join("")}</div>` : ""}
+    <div style="font-size:13px;color:#5B6472;margin:10px 0">Stock disponible : <b>${remain}</b></div>
+    <button class="btn-gold" onclick="addToCart('${id}')">Ajouter au Panier</button>
+    <button class="btn-navy" style="margin-top:8px" onclick="buyNow('${id}')">Acheter Maintenant</button>
+  `;
+  $("productModal").classList.remove("hidden");
+};
+window.pickSize = function (el) { document.querySelectorAll("#sizeList .size-btn").forEach(b => b.classList.remove("sel")); el.classList.add("sel"); };
+window.pickColor = function (el) { document.querySelectorAll("#colorList .size-btn").forEach(b => b.classList.remove("sel")); el.classList.add("sel"); };
+window.closeProduct = function () { $("productModal").classList.add("hidden"); };
+
+// ===== PANIER =====
+function saveCart() { localStorage.setItem("deralex_cart", JSON.stringify(cart)); updateCartUI(); }
+function updateCartUI() {
+  const count = cart.reduce((s, i) => s + i.qty, 0);
+  $("cartBadge").textContent = count;
+  $("cartBadge").style.display = count ? "flex" : "none";
+}
+window.addToCart = function (id) {
+  const p = products[id];
+  if (!p) return;
+  if ((p.remain || 0) <= 0) return toast("Produit épuisé");
+  const size = document.querySelector("#sizeList .size-btn.sel")?.textContent || "";
+  const color = document.querySelector("#colorList .size-btn.sel")?.textContent || "";
+  const key = id + "|" + size + "|" + color;
+  const existing = cart.find(i => i.key === key);
+  if (existing) existing.qty++;
+  else cart.push({ key, id, name: p.name, price: p.price, image: p.image || (p.images && p.images[0]) || "", size, color, qty: 1 });
+  saveCart();
+  toast("Ajouté au panier ✅");
+  vibrate();
+  closeProduct();
+};
+window.buyNow = function (id) { addToCart(id); closeProduct(); showTab("cart"); setTimeout(openCheckout, 200); };
+window.removeCartItem = function (key) { cart = cart.filter(i => i.key !== key); saveCart(); renderCart(); };
+window.changeQty = function (key, delta) {
+  const it = cart.find(i => i.key === key);
+  if (!it) return;
+  it.qty += delta;
+  if (it.qty <= 0) return removeCartItem(key);
+  saveCart(); renderCart();
+};
+function renderCart() {
+  const list = $("cartList"), sum = $("cartSummary");
+  if (!cart.length) {
+    list.innerHTML = `<div class="empty-state"><div class="ico">🛒</div><div>Votre panier est vide.</div></div>`;
+    sum.innerHTML = ""; return;
+  }
+  list.innerHTML = cart.map(i => `
+    <div class="c" style="padding:10px;display:flex;gap:10px;align-items:center;margin-bottom:8px">
+      <div style="width:64px;height:64px;border-radius:10px;overflow:hidden;background:#E9ECF3;flex:0 0 64px;display:flex;align-items:center;justify-content:center">${i.image ? `<img src="${esc(i.image)}" style="width:100%;height:100%;object-fit:cover">` : "📦"}</div>
+      <div style="flex:1">
+        <div style="font-weight:700;font-size:14px">${esc(i.name)}</div>
+        <div class="n">${i.size ? "Taille : " + esc(i.size) : ""} ${i.color ? "· " + esc(i.color) : ""}</div>
+        <div style="font-weight:800;color:#C62828;margin-top:2px">${fmt(i.price)}</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
+          <button class="dot" onclick="changeQty('${i.key}',-1)">-</button>
+          <span style="font-weight:700">${i.qty}</span>
+          <button class="dot" onclick="changeQty('${i.key}',1)">+</button>
+        </div>
+      </div>
+      <button onclick="removeCartItem('${i.key}')" style="background:none;color:#C62828;font-size:18px">🗑️</button>
+    </div>`).join("");
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const freeShip = subtotal >= FREE_SHIP_MIN;
+  sum.innerHTML = `
+    <div class="row-between" style="margin-bottom:6px"><span>Sous-total</span><b>${fmt(subtotal)}</b></div>
+    <div class="row-between" style="margin-bottom:6px"><span>Livraison</span><b>${freeShip ? "GRATUIT" : "200 HTG"}</b></div>
+    <button class="btn-gold" style="margin-top:8px" onclick="openCheckout()">Payer Maintenant</button>`;
+}
+
+// ===== COUPON =====
+window.applyCoupon = async function () {
+  const code = ($("couponInput")?.value || "").trim().toUpperCase();
+  if (!code) return toast("Entrez un code coupon");
+  if (!currentUser) return toast("Connectez-vous d'abord");
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  let c = null;
+  const snap = await get(ref(db, "coupons/" + code));
+  if (snap.exists()) c = { ...snap.val(), _type: "coupon", _id: code };
+  if (!c) {
+    const w = await get(ref(db, "userCoupons/" + currentUser.uid + "/welcome"));
+    if (w.exists() && (w.val().code || "").toUpperCase() === code) c = { ...w.val(), _type: "userCoupon", _id: "welcome" };
+  }
+  if (!c) return toast("Ce code n'existe pas");
+  if (c.active === false) return toast("Ce code est désactivé");
+  if (c.expiresAt && c.expiresAt > 0 && Date.now() > c.expiresAt) return toast("Ce code a expiré");
+  if (c.maxUses && c.usedCount >= c.maxUses) return toast("Ce code a atteint sa limite");
+  if (c._type === "userCoupon" && c.used) return toast("Vous avez déjà utilisé ce code");
+  if (c.minOrder && subtotal < c.minOrder) return toast("Minimum de commande : " + fmt(c.minOrder));
+  if (activeCoupon) return toast("Vous avez déjà un coupon actif");
+  activeCoupon = c;
+  toast("Coupon appliqué ✅");
+  if ($("coContent")) openCheckout();
+};
+function calcDiscount(subtotal) {
+  if (!activeCoupon) return 0;
+  let d = activeCoupon.type === "percent" ? Math.round(subtotal * activeCoupon.value / 100) : Number(activeCoupon.value || 0);
+  if (activeCoupon.maxDiscount) d = Math.min(d, activeCoupon.maxDiscount);
+  return Math.min(d, subtotal);
+}
+
+// ===== CHECKOUT =====
+window.openCheckout = function () {
+  if (!cart.length) return toast("Votre panier est vide");
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const disc = calcDiscount(subtotal);
+  const freeShip = (subtotal - disc) >= FREE_SHIP_MIN;
+  const ship = freeShip ? 0 : 200;
+  const total = subtotal - disc + ship;
+  $("coContent").innerHTML = `
+    <div class="disc-box">
+      <input id="couponInput" placeholder="Code coupon (WELCOME-XXXXX)" style="border:0;outline:none;flex:1;background:transparent;font-weight:700">
+      <button class="btn-navy" style="width:auto;height:36px;padding:0 12px" onclick="applyCoupon()">Appliquer</button>
+    </div>
+    <div class="card-white">
+      <div class="row-between"><span>Sous-total</span><b>${fmt(subtotal)}</b></div>
+      ${activeCoupon ? `<div class="row-between" style="color:#0F6B3A"><span>Réduction (${esc(activeCoupon.code)})</span><b>-${fmt(disc)}</b></div>` : ""}
+      <div class="row-between"><span>Livraison</span><b>${ship ? fmt(ship) : "GRATUIT"}</b></div>
+      <div class="row-between" style="font-size:17px;margin-top:6px"><b>Total</b><b style="color:#C62828">${fmt(total)}</b></div>
+    </div>
+    <div class="card-white">
+      <div style="font-weight:800;margin-bottom:8px">Informations de Livraison</div>
+      <input class="input" id="coName" placeholder="Nom complet" value="${esc(userData.name || "")}">
+      <input class="input" id="coPhone" placeholder="Téléphone" value="${esc(userData.phone || "")}">
+      <input class="input" id="coAddr" placeholder="Adresse de livraison" value="${esc(userData.addr || "")}">
+      <select class="input" id="coPay">
+        <option value="MonCash">MonCash</option>
+        <option value="NatCash">NatCash</option>
+        <option value="Espèces à la livraison">Espèces à la livraison</option>
+      </select>
+    </div>
+    <button class="btn-gold" onclick="placeOrder()">Confirmer la Commande</button>
+    <button class="btn-wa" onclick="orderViaWhatsApp()">Commander via WhatsApp</button>`;
+  $("checkoutModal").classList.remove("hidden");
+};
+window.closeCheckout = function () { $("checkoutModal").classList.add("hidden"); };
+window.placeOrder = async function () {
+  if (!currentUser) return toast("Connectez-vous d'abord");
+  const name = $("coName").value.trim(), phone = $("coPhone").value.trim(), addr = $("coAddr").value.trim(), pay = $("coPay").value;
+  if (!name || !phone || !addr) return toast("Remplissez nom, téléphone et adresse");
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const disc = calcDiscount(subtotal);
+  const freeShip = (subtotal - disc) >= FREE_SHIP_MIN;
+  const ship = freeShip ? 0 : 200;
+  const total = subtotal - disc + ship;
+  const orderId = "ORD-" + Date.now().toString(36).toUpperCase();
+  await set(ref(db, "orders/" + orderId), {
+    id: orderId, uid: currentUser.uid, name, phone, addr, pay,
+    items: cart, subtotal, discount: disc, shipping: ship, total,
+    coupon: activeCoupon ? activeCoupon.code : null, status: "ann_attente", createdAt: Date.now()
+  });
+  if (activeCoupon) {
+    if (activeCoupon._type === "coupon") {
+      const snap = await get(ref(db, "coupons/" + activeCoupon._id + "/usedCount"));
+      await update(ref(db, "coupons/" + activeCoupon._id), { usedCount: (snap.val() || 0) + 1 });
+    } else {
+      await update(ref(db, "userCoupons/" + currentUser.uid + "/welcome"), { used: true, usedAt: Date.now() });
+    }
+    await push(ref(db, "discountLogs"), { uid: currentUser.uid, code: activeCoupon.code, type: activeCoupon._type, amount: disc, orderId, at: Date.now() });
+  }
+  notifyAdmin(`🛒 Nouvelle commande ${orderId} — ${name} (${phone}) — ${fmt(total)} — ${pay}`, "new_order");
+  cart = []; activeCoupon = null; saveCart(); closeCheckout(); showTab("accueil");
+  toast("Commande confirmée ✅ " + orderId, 4000); beep(); vibrate();
+};
+window.orderViaWhatsApp = function () {
+  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  let txt = "Bonjour DERALEX, je souhaite commander :%0A";
+  cart.forEach(i => txt += `- ${i.name} x${i.qty} = ${fmt(i.price * i.qty)}%0A`);
+  txt += `Total : ${fmt(subtotal)}`;
+  window.open("https://wa.me/50937698893?text=" + txt, "_blank");
+};
+
+// ===== FAVORIS =====
+window.toggleFav = function (id) {
+  if (favs.includes(id)) favs = favs.filter(f => f !== id); else favs.push(id);
+  localStorage.setItem("deralex_favs", JSON.stringify(favs));
+  renderFavs(); renderProducts();
+  toast(favs.includes(id) ? "Ajouté aux favoris ❤️" : "Retiré des favoris");
+};
+function renderFavs() {
+  const g = $("favsGrid");
+  const list = favs.map(id => ({ id, ...products[id] })).filter(p => p.name);
+  if (!list.length) { g.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="ico">❤️</div><div>Aucun favori pour le moment.</div></div>`; return; }
+  g.innerHTML = list.map(p => productCardHTML(p)).join("");
+}
+
+// ===== PROFIL / RÉCOMPENSES =====
+function listenUserData() {
+  if (!currentUser) return;
+  onValue(ref(db, "users/" + currentUser.uid), (snap) => {
+    if (snap.exists()) { userData = snap.val(); renderProfile(); renderRewards(); renderWelcome(); }
+  });
+}
+function renderProfile() {
+  $("profName").textContent = userData.name || "Client";
+  $("profPhone").textContent = userData.phone || "";
+  $("profAddr").textContent = (userData.addr || "") + (userData.zone ? " · " + userData.zone : "");
+  $("profWelcomeCode").textContent = userData.welcomeCode || "—";
+  $("profWelcomeDesc").textContent = "10% sur la première commande (min 1000 HTG, max 500 HTG)";
+}
+function renderWelcome() {
+  if (!userData.welcomeCode) return;
+  $("welcomeCode").textContent = userData.welcomeCode;
+  $("refCodeLine").textContent = "Votre code de référence : " + (userData.refCode || "—");
+}
+window.copyWelcome = function () {
+  const c = userData.welcomeCode || "";
+  if (!c) return;
+  navigator.clipboard?.writeText(c);
+  toast("Copié : " + c);
+};
+function renderRewards() {
+  const pts = userData.points || 0;
+  $("ptsLabel").textContent = pts + " points";
+  const dots = $("rewardDots"); dots.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const d = document.createElement("div");
+    d.className = "dot " + (i < Math.min(pts / 10, 7) ? "dd" : "");
+    d.textContent = i + 1; dots.appendChild(d);
+  }
+}
+window.doCheckin = async function () {
+  if (!currentUser) return;
+  const today = new Date().toDateString();
+  const last = userData.lastCheckin ? new Date(userData.lastCheckin).toDateString() : "";
+  if (last === today) return toast("Vous avez déjà fait votre check-in aujourd'hui");
+  await update(ref(db, "users/" + currentUser.uid), { points: (userData.points || 0) + 10, lastCheckin: Date.now() });
+  toast("+10 points ✅"); vibrate();
+};
+
+// ===== CHAT =====
+function listenChat() {
+  if (!currentUser) return;
+  onValue(ref(db, "chats/" + currentUser.uid), (snap) => {
+    const box = $("chatBox"); if (!box) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (a.at || 0) - (b.at || 0));
+    if (!arr.length) { box.innerHTML = `<div class="n">Aucun message. Écrivez à l'Admin.</div>`; return; }
+    box.innerHTML = arr.map(m => `<div class="msg ${m.from === "admin" ? "admin" : "me"}">${esc(m.text)}<span class="meta">${new Date(m.at || Date.now()).toLocaleString()}</span></div>`).join("");
+    box.scrollTop = box.scrollHeight;
+  });
+}
+window.sendChat = async function () {
+  const inp = $("chatInput"), text = inp.value.trim();
+  if (!text || !currentUser) return;
+  inp.value = "";
+  await push(ref(db, "chats/" + currentUser.uid), { from: "client", text, at: Date.now(), name: userData.name || "" });
+  notifyAdmin(`💬 ${userData.name || "Client"} : ${text}`, "chat");
+};
+
+// ===== COMMANDES =====
+function listenOrders() {
+  if (!currentUser) return;
+  onValue(ref(db, "orders"), (snap) => {
+    const all = snap.val() || {};
+    const mine = Object.values(all).filter(o => o.uid === currentUser.uid).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const box = $("homeOrderTrack");
+    if (!mine.length) { box.innerHTML = `<div class="n">Vous n'avez pas encore de commande.</div>`; return; }
+    const steps = ["ann_attente", "konfime", "prepare", "livre", "fini"];
+    const labels = ["En attente", "Confirmée", "Préparée", "Livraison", "Terminée"];
+    box.innerHTML = mine.slice(0, 3).map(o => {
+      const idx = steps.indexOf(o.status || "ann_attente");
+      return `<div style="border-bottom:1px solid #eee;padding-bottom:8px"><div class="row-between"><b>${o.id}</b><span class="pill pill-b">${fmt(o.total)}</span></div><div class="steps">${steps.map((s, i) => `<div class="step ${i < idx ? "done" : i === idx ? "active" : ""}"><div class="ic">${i < idx ? "✓" : i + 1}</div>${labels[i]}</div>`).join("")}</div></div>`;
+    }).join("");
+  });
+}
+
+// ===== NOTIFICATIONS =====
+function listenNotifs() {
+  if (!currentUser) return;
+  onValue(ref(db, "notifications/" + currentUser.uid), (snap) => {
+    const arr = Object.values(snap.val() || {});
+    const unread = arr.filter(n => !n.read).length;
+    $("notifCount").textContent = unread;
+    $("notifCount").style.display = unread ? "flex" : "none";
+  });
+}
+window.askNotifPerm = async function () {
+  if (!("Notification" in window)) return toast("Votre navigateur ne supporte pas les notifications");
+  if (Notification.permission === "granted") return toast("Notifications déjà activées");
+  const p = await Notification.requestPermission();
+  if (p === "granted") toast("Notifications activées ✅"); else toast("Vous avez refusé les notifications");
+};
+window.snoozeNotif = function () { $("dkNotifCard").style.display = "none"; };
+
+// ===== TIMERS =====
+function startTimers() {
+  setInterval(() => {
+    const diff = Math.max(0, flashEnd - Date.now());
+    const h = Math.floor(diff / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
+    const pad = n => String(n).padStart(2, "0");
+    if ($("tmH")) $("tmH").textContent = pad(h);
+    if ($("tmM")) $("tmM").textContent = pad(m);
+    if ($("tmS")) $("tmS").textContent = pad(s);
+    if (diff === 0) flashEnd = Date.now() + 2 * 3600 * 1000 + 14 * 60 * 1000 + 36 * 1000;
+  }, 1000);
+  const heroes = [
+    { tag: "VENTE FLASH · HAÏTI", title: `Jusqu'à <span style="color:#D9AE5F">40%</span><br>de réduction` },
+    { tag: "PAIEMENT FACILE", title: `Payez avec <span style="color:#D9AE5F">MonCash</span><br>ou NatCash` },
+    { tag: "LIVRAISON RAPIDE", title: `Livraison <span style="color:#D9AE5F">GRATUITE</span><br>si prix ≥ 2 000 HTG` }
+  ];
+  const dots = $("heroDots");
+  dots.innerHTML = heroes.map((_, i) => `<span class="${i === 0 ? "on" : ""}" onclick="setHero(${i})"></span>`).join("");
+  window.setHero = function (i) {
+    heroIndex = i; const h = heroes[i];
+    $("heroTag").textContent = h.tag; $("heroTitle").innerHTML = h.title;
+    document.querySelectorAll("#heroDots span").forEach((d, k) => d.classList.toggle("on", k === i));
+  };
+  setInterval(() => setHero((heroIndex + 1) % heroes.length), 5000);
+}
+
+// ===== ADMIN ACCESS =====
+window.askAdminPass = function () { $("adminLoginModal").classList.remove("hidden"); $("adminPassInput").value = ""; $("adminPassInput").focus(); };
+window.closeAdminLogin = function () { $("adminLoginModal").classList.add("hidden"); };
+window.checkAdminPass = function () {
+  const v = $("adminPassInput").value;
+  if (v === ADMIN_PASS) { isAdmin = true; closeAdminLogin(); toast("Bienvenue Admin ✅"); showTab("admin"); }
+  else toast("Mot de passe incorrect");
+};
+
+// ===== ADMIN PANEL =====
+let adminCurrent = "products";
+window.adminTab = function (tab) {
+  adminCurrent = tab;
+  const order = ["products", "orders", "customers", "coupons", "activity"];
+  document.querySelectorAll("#adminTabs .tab").forEach((t, i) => t.classList.toggle("active", order[i] === tab));
+  renderAdmin();
+};
+function renderAdmin() {
+  const c = $("adminContent"); if (!c) return;
+  if (adminCurrent === "products") renderAdminProducts(c);
+  if (adminCurrent === "orders") renderAdminOrders(c);
+  if (adminCurrent === "customers") renderAdminCustomers(c);
+  if (adminCurrent === "coupons") renderAdminCoupons(c);
+  if (adminCurrent === "activity") renderAdminActivity(c);
+}
+
+function renderAdminProducts(c) {
+  c.innerHTML = `
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">➕ Ajouter Produit</div>
+      <input class="input" id="apName" placeholder="Nom du produit">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="apPrice" type="number" placeholder="Prix (HTG)">
+        <input class="input" id="apOld" type="number" placeholder="Ancien Prix (HTG)">
+      </div>
+      <select class="input" id="apCat">${CATS.map(x => `<option value="${x.id}">${x.label}</option>`).join("")}</select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="apStock" type="number" placeholder="Stock">
+        <input class="input" id="apSold" type="number" placeholder="Quantité vendue">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="apRemain" type="number" placeholder="Quantité restante">
+        <input class="input" id="apSizes" placeholder="Tailles (S,M,L)">
+      </div>
+      <input class="input" id="apColors" placeholder="Couleurs (Noir,Blanc)">
+      <input class="input" id="apDesc" placeholder="Description">
+      <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">📸 Importer Photo<input type="file" id="apPhotoFile" accept="image/*" multiple style="display:none"></label>
+      <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">🎥 Importer Vidéo<input type="file" id="apVideoFile" accept="video/mp4,video/webm" style="display:none"></label>
+      <div class="disc-box" id="apPreview" style="margin-top:8px"><span>Aperçu : Entrez le prix pour voir la réduction</span></div>
+      <button class="btn-gold" onclick="adminSaveProduct()">Enregistrer Produit</button>
+    </div>
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">📦 Liste des Produits</div>
+      <div id="adminProductList"></div>
+    </div>`;
+  const priceI = $("apPrice"), oldI = $("apOld"), prev = $("apPreview");
+  function updPrev() {
+    const p = Number(priceI.value || 0), o = Number(oldI.value || 0), pct = discountPct(p, o);
+    prev.innerHTML = `<span>Prix : <b>${fmt(p)}</b> ${o > p ? `<span class="o">${fmtNum(o)}</span> <span class="prev-bd">-${pct}%</span>` : ""}</span>`;
+  }
+  priceI.addEventListener("input", updPrev); oldI.addEventListener("input", updPrev);
+  const list = $("adminProductList");
+  const arr = Object.entries(products || {});
+  if (!arr.length) { list.innerHTML = `<div class="n">Aucun produit pour le moment.</div>`; return; }
+  list.innerHTML = arr.map(([id, p]) => `
+    <div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:8px 0">
+      <div style="width:50px;height:50px;border-radius:8px;background:#E9ECF3;overflow:hidden;flex:0 0 50px">${p.image ? `<img src="${esc(p.image)}" style="width:100%;height:100%;object-fit:cover">` : "📦"}</div>
+      <div style="flex:1"><div style="font-weight:700;font-size:13px">${esc(p.name)}</div><div class="n">${fmt(p.price)} · Stock : ${p.remain || 0}</div></div>
+      <button class="btn-red" style="width:auto;height:34px;padding:0 10px" onclick="adminDeleteProduct('${id}')">Supprimer</button>
+    </div>`).join("");
+}
+
+window.adminSaveProduct = async function () {
+  const name = $("apName").value.trim(), price = Number($("apPrice").value || 0), oldPrice = Number($("apOld").value || 0);
+  const category = $("apCat").value, stock = Number($("apStock").value || 0), sold = Number($("apSold").value || 0), remain = Number($("apRemain").value || 0);
+  const sizes = $("apSizes").value.trim(), colors = $("apColors").value.trim(), desc = $("apDesc").value.trim();
+  if (!name || !price) return toast("Remplissez nom et prix");
+  const photoFiles = $("apPhotoFile")?.files;
+  const images = [];
+  if (photoFiles && photoFiles.length) {
+    for (const f of Array.from(photoFiles)) {
+      const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+      images.push(data);
+    }
+  }
+  const videoFile = $("apVideoFile")?.files?.[0];
+  const video = videoFile ? await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(videoFile); }) : "";
+  const id = "P-" + Date.now().toString(36).toUpperCase();
+  await set(ref(db, "products/" + id), {
+    id, name, price, oldPrice, category, stock, sold, remain, sizes, colors,
+    image: images[0] || "", images, desc, video, rating: "4.8", createdAt: Date.now()
+  });
+  notifyAdmin(`✅ Admin a ajouté un produit : ${name} — ${fmt(price)}`, "new_product");
+  toast("Produit ajouté avec succès ✅"); beep(); vibrate();
+  renderAdmin();
+};
+window.adminDeleteProduct = async function (id) {
+  if (!confirm("Supprimer ce produit ?")) return;
+  await remove(ref(db, "products/" + id));
+  notifyAdmin(`🗑️ Admin a supprimé le produit ${id}`, "delete_product");
+  toast("Produit supprimé"); renderAdmin();
+};
+
+function renderAdminOrders(c) {
+  c.innerHTML = `<div class="card-white"><div style="font-weight:800;font-size:16px;margin-bottom:10px">🛒 Toutes les Commandes</div><div id="adminOrdersList">Chargement...</div></div>`;
+  onValue(ref(db, "orders"), (snap) => {
+    const list = $("adminOrdersList"); if (!list) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (!arr.length) { list.innerHTML = `<div class="n">Aucune commande pour le moment.</div>`; return; }
+    const statuses = [["ann_attente", "En attente"], ["konfime", "Confirmée"], ["prepare", "Préparée"], ["livre", "Livraison"], ["fini", "Terminée"], ["rejte", "Rejetée"]];
+    list.innerHTML = arr.map(o => `
+      <div style="border-bottom:1px solid #eee;padding:10px 0">
+        <div class="row-between"><b>${o.id}</b><span class="pill pill-b">${fmt(o.total)}</span></div>
+        <div class="n">${esc(o.name)} · ${esc(o.phone)} · ${esc(o.pay)}</div>
+        <div class="n">${esc(o.addr)}</div>
+        <div class="n">Coupon : ${o.coupon ? esc(o.coupon) : "—"} · Réduction : ${fmt(o.discount || 0)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${statuses.map(([v, l]) => `<button class="size-btn ${o.status === v ? "sel" : ""}" onclick="adminSetOrderStatus('${o.id}','${v}')">${l}</button>`).join("")}</div>
+      </div>`).join("");
+  });
+}
+window.adminSetOrderStatus = async function (id, status) {
+  await update(ref(db, "orders/" + id), { status, updatedAt: Date.now() });
+  notifyAdmin(`Commande ${id} → ${status}`, "order_status");
+  toast("Statut mis à jour ✅");
+};
+
+function renderAdminCustomers(c) {
+  c.innerHTML = `<div class="card-white"><div style="font-weight:800;font-size:16px;margin-bottom:10px">👥 Clients</div><div id="adminCustomersList">Chargement...</div></div>`;
+  onValue(ref(db, "users"), (snap) => {
+    const list = $("adminCustomersList"); if (!list) return;
+    const arr = Object.values(snap.val() || {});
+    if (!arr.length) { list.innerHTML = `<div class="n">Aucun client pour le moment.</div>`; return; }
+    list.innerHTML = arr.map(u => `
+      <div style="border-bottom:1px solid #eee;padding:8px 0">
+        <div style="font-weight:700">${esc(u.name)}</div>
+        <div class="n">${esc(u.phone)} · ${esc(u.zone || "")} · ${u.points || 0} points</div>
+        <div class="n">Bonus : ${esc(u.welcomeCode || "—")} · Réf : ${esc(u.refCode || "—")}</div>
+      </div>`).join("");
+  });
+}
+
+function renderAdminCoupons(c) {
+  c.innerHTML = `
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">🎟️ Créer Code Promo</div>
+      <input class="input" id="acCode" placeholder="Code (ex: VENT20)">
+      <select class="input" id="acType"><option value="percent">Pourcentage (%)</option><option value="fixed">Montant fixe (HTG)</option></select>
+      <input class="input" id="acValue" type="number" placeholder="Valeur (10 pour 10%, 500 pour 500 HTG)">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="acMin" type="number" placeholder="Minimum (HTG)">
+        <input class="input" id="acMax" type="number" placeholder="Plafond (HTG)">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="acUses" type="number" placeholder="Max utilisation">
+        <input class="input" id="acExp" type="date">
+      </div>
+      <button class="btn-gold" onclick="adminSaveCoupon()">Créer le Code</button>
+    </div>
+    <div class="card-white"><div style="font-weight:800;font-size:16px;margin-bottom:10px">📋 Liste des Codes</div><div id="adminCouponList">Chargement...</div></div>`;
+  onValue(ref(db, "coupons"), (snap) => {
+    const list = $("adminCouponList"); if (!list) return;
+    const arr = Object.entries(snap.val() || {});
+    if (!arr.length) { list.innerHTML = `<div class="n">Aucun code promo pour le moment.</div>`; return; }
+    list.innerHTML = arr.map(([code, cp]) => `
+      <div style="border-bottom:1px solid #eee;padding:8px 0">
+        <div class="row-between"><b>${esc(code)}</b><span class="pill ${cp.active === false ? "pill-r" : "pill-g"}">${cp.active === false ? "Désactivé" : "Actif"}</span></div>
+        <div class="n">${cp.type === "percent" ? cp.value + "%" : fmt(cp.value)} · Utilisé : ${cp.usedCount || 0}/${cp.maxUses || "∞"}</div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="size-btn" onclick="adminToggleCoupon('${code}', ${cp.active === false})">${cp.active === false ? "Activer" : "Désactiver"}</button>
+          <button class="btn-red" style="width:auto;height:32px;padding:0 10px" onclick="adminDeleteCoupon('${code}')">Supprimer</button>
+        </div>
+      </div>`).join("");
+  });
+}
+window.adminSaveCoupon = async function () {
+  const code = $("acCode").value.trim().toUpperCase(), type = $("acType").value, value = Number($("acValue").value || 0);
+  const minOrder = Number($("acMin").value || 0), maxDiscount = Number($("acMax").value || 0), maxUses = Number($("acUses").value || 0);
+  const expDate = $("acExp").value;
+  if (!code || !value) return toast("Remplissez code et valeur");
+  await set(ref(db, "coupons/" + code), {
+    code, type, value, minOrder, maxDiscount, maxUses, usedCount: 0, perUserOnce: true,
+    expiresAt: expDate ? new Date(expDate).getTime() : 0, active: true, createdAt: Date.now()
+  });
+  notifyAdmin(`🎟️ Nouveau code promo créé : ${code}`, "new_coupon");
+  toast("Code " + code + " créé ✅"); renderAdmin();
+};
+window.adminToggleCoupon = async function (code, newState) { await update(ref(db, "coupons/" + code), { active: newState }); toast("Code mis à jour"); };
+window.adminDeleteCoupon = async function (code) { if (!confirm("Supprimer le code " + code + " ?")) return; await remove(ref(db, "coupons/" + code)); toast("Code supprimé"); };
+
+function renderAdminActivity(c) {
+  c.innerHTML = `
+    <div class="card-white">
+      <div class="row-between"><div style="font-weight:800;font-size:16px">🔔 Notifications Admin</div><button class="size-btn" onclick="adminMarkNotifsRead()">Tout marquer lu</button></div>
+      <div id="adminNotifList" style="margin-top:8px">Chargement...</div>
+    </div>
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:8px">📜 Activités Clients</div>
+      <div id="adminActList">Chargement...</div>
+    </div>`;
+  onValue(ref(db, "adminNotifications"), (snap) => {
+    const list = $("adminNotifList"); if (!list) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+    if (!arr.length) { list.innerHTML = `<div class="n">Aucune notification.</div>`; return; }
+    list.innerHTML = arr.map(n => `<div style="border-bottom:1px solid #eee;padding:6px 0;font-size:13px;${n.read ? "" : "font-weight:700"}">${esc(n.text)}<div class="n">${new Date(n.at || Date.now()).toLocaleString()}</div></div>`).join("");
+  });
+  onValue(ref(db, "activity"), (snap) => {
+    const list = $("adminActList"); if (!list) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 50);
+    if (!arr.length) { list.innerHTML = `<div class="n">Aucune activité.</div>`; return; }
+    list.innerHTML = arr.map(a => `<div style="border-bottom:1px solid #eee;padding:6px 0;font-size:13px">${esc(a.text)}<div class="n">${new Date(a.at || Date.now()).toLocaleString()}</div></div>`).join("");
+  });
+}
+window.adminMarkNotifsRead = async function () {
+  const snap = await get(ref(db, "adminNotifications"));
+  const all = snap.val() || {};
+  const updates = {};
+  Object.keys(all).forEach(k => { updates[k + "/read"] = true; });
+  if (Object.keys(updates).length) await update(ref(db, "adminNotifications"), updates);
+  toast("Toutes les notifications lues ✅");
+};
+
+// ===== RESTORE SESSION =====
+restoreSession();
+
+// ===== EXPORT POUR AUTRES SCRIPTS =====
+window.__DERALEX__ = { db, ref, set, get, push, update, remove, onValue, toast, beep, vibrate, fmt, discountPct };
+</script>
+</body>
+</html>
