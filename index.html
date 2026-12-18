@@ -1596,6 +1596,68 @@ window.adminMarkNotifsRead = async function () {
 };
 
 // ===== FIN MOSO 3 =====
+// ===== PATCH: CHAN ADMIN + KAT PWODWI =====
+(function(){
+  // 1. Modifye adminSaveProduct pou l pran 2 nouvo chan yo
+  const _orig = window.adminSaveProduct;
+  window.adminSaveProduct = async function () {
+    const D = window.__DERALEX__;
+    const name = document.getElementById("apName").value.trim();
+    const price = Number(document.getElementById("apPrice").value || 0);
+    const oldPrice = Number(document.getElementById("apOld").value || 0);
+    const category = document.getElementById("apCat").value;
+    const stock = Number(document.getElementById("apStock").value || 0);
+    const sold = Number(document.getElementById("apSold")?.value || 0);
+    const remain = Number(document.getElementById("apRemain")?.value || 0);
+    const sizes = document.getElementById("apSizes").value.trim();
+    const colors = document.getElementById("apColors").value.trim();
+    const desc = document.getElementById("apDesc").value.trim();
+    if (!name || !price) return D.toast("Ranpli non ak pri");
+
+    const photoFiles = document.getElementById("apPhotoFile")?.files;
+    const image = photoFiles && photoFiles[0] ? await new Promise((res) => {
+      const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(photoFiles[0]);
+    }) : "";
+
+    const videoFile = document.getElementById("apVideoFile")?.files?.[0];
+    const video = videoFile ? await new Promise((res) => {
+      const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(videoFile);
+    }) : "";
+
+    const id = "P-" + Date.now().toString(36).toUpperCase();
+    await D.set(D.ref(D.db, "products/" + id), {
+      id, name, price, oldPrice, category, stock, sold, remain,
+      sizes, colors, image, images: image ? [image] : [], desc, video,
+      rating: "4.8", sold: sold || 0, createdAt: Date.now()
+    });
+    D.toast("Pwodwi ajoute ✅");
+    D.beep(); D.vibrate();
+    renderAdmin();
+  };
+
+  // 2. Ajoute 2 chan nan fòm Admin an (HTML)
+  const _origRender = window.renderAdmin;
+  // Ranplase renderAdmin pou l ajoute chan yo apre yo fin kreye
+  const observer = new MutationObserver(() => {
+    const stockInput = document.getElementById("apStock");
+    if (stockInput && !document.getElementById("apSold")) {
+      const div = document.createElement("div");
+      div.innerHTML = `
+        <input class="input" id="apSold" type="number" placeholder="Kantite ki vann">
+        <input class="input" id="apRemain" type="number" placeholder="Kantite ki rete">
+      `;
+      stockInput.parentElement.insertBefore(div.firstElementChild, stockInput.parentElement.children[1]);
+      stockInput.parentElement.insertBefore(div.lastElementChild, stockInput.parentElement.children[2]);
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  // 3. Fòse bouton admin parèt
+  setTimeout(() => {
+    const btn = document.getElementById("adminDotBtn");
+    if (btn) btn.classList.remove("hidden");
+  }, 1000);
+})();
 </script>
 </body>
 </html>
