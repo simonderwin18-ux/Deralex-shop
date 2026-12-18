@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ht">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>DERALEX — Achte Bon Pri · Ayiti</title>
+<meta name="theme-color" content="#0B1B3A">
+<meta name="color-scheme" content="light only">
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light only;--navy:#0B1B3A;--gold:#D9AE5F;--bg:#F3F4F8;--red:#E53935;--green:#0F6B3A;--muted:#5B6472}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)!important;color:var(--navy)!important;font-family:Inter,system-ui,sans-serif}
+body{padding-bottom:96px;overscroll-behavior-y:contain}
+.r{width:100%;max-width:430px;min-height:100vh;margin:0 auto;background:var(--bg)!important;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.r button{font-family:inherit;cursor:pointer;border:0}
+.c,.box{background:#fff!important;color:var(--navy)!important;border-radius:16px;box-shadow:0 2px 10px rgba(11,27,58,.07)}
+.box{padding:12px;margin-bottom:10px;border-radius:14px}
+.s{padding:18px 14px 0}
+.h{font-size:17px;font-weight:800;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.p{padding:8px;display:flex;flex-direction:column;gap:6px;position:relative}
+.ph{position:relative;width:100%;aspect-ratio:4/5;background:#E9ECF3;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);overflow:hidden}
+.ph img{width:100%;height:100%;object-fit:cover;background:#E9ECF3;cursor:pointer}
+.bd{position:absolute;top:8px;left:8px;background:var(--red);color:#fff;font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;z-index:2}
+.favb{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.95);display:flex;align-items:center;justify-content:center;font-size:15px;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.1)}
+.t{font-size:14px;font-weight:600;line-height:1.3}
+.pr{font-size:16px;font-weight:800;color:#C62828}
+.o{font-size:12px;color:var(--muted);text-decoration:line-through}
+.ib{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;position:relative}
+.cat{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;font-weight:600;cursor:pointer}
+.cc{width:54px;height:54px;border-radius:16px;background:#fff!important;box-shadow:0 2px 10px rgba(11,27,58,.07);display:flex;align-items:center;justify-content:center;font-size:24px}
+.tm{background:var(--navy);color:var(--gold);font-size:14px;font-weight:800;padding:5px 7px;border-radius:8px;min-width:32px;text-align:center}
+.v{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--green);background:#E3F6EA;padding:3px 8px;border-radius:6px}
+.n{font-size:12px;color:var(--muted)}
+.dot{width:34px;height:34px;border-radius:17px;background:#E9ECF3;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--muted)}
+.dd{background:var(--gold);color:var(--navy)}
+.nv{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:#C9CFDC;background:none;position:relative}
+.nv.on{color:var(--gold);font-weight:700}
+.ship-prog{height:8px;background:#fff;border-radius:4px;overflow:hidden}
+.ship-prog div{height:8px;background:var(--navy);border-radius:4px;transition:width .3s}
+.btn-navy{height:44px;border-radius:12px;background:var(--navy);color:var(--gold);font-size:14px;font-weight:800;width:100%;padding:0 14px}
+.btn-gold{height:44px;border-radius:12px;background:var(--gold);color:var(--navy);font-size:14px;font-weight:800;width:100%;padding:0 14px}
+.btn-red{height:42px;border-radius:10px;background:var(--red);color:#fff;font-size:13px;font-weight:800;width:100%;padding:0 12px}
+.btn-wa{height:42px;border-radius:10px;background:#128C4A;color:#fff;font-size:13px;font-weight:800;width:100%;padding:0 12px;margin-top:6px}
+.input{width:100%;padding:11px 12px;border:1px solid #d7dce6;border-radius:10px;margin-bottom:8px;font-size:14px;background:#fff!important;color:var(--navy)!important;outline:none}
+.pill{display:inline-block;padding:4px 9px;border-radius:6px;font-size:11px;font-weight:700;background:#FFF6E0;color:#8A6416}
+.pill-g{background:#E3F6EA;color:var(--green)}.pill-r{background:#fde8e8;color:#C62828}.pill-b{background:#E3ECF7;color:#0B4A8C}
+.hidden{display:none!important}
+.toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:20px;font-size:13px;z-index:99999;max-width:92%;text-align:center;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#imgFullOverlay{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:99999;display:none;align-items:center;justify-content:center;padding:12px}
+#imgFullOverlay img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+.chat-box{height:185px;overflow-y:auto;background:#fff!important;padding:10px;border-radius:12px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;border:1px solid #eee}
+.msg{max-width:85%;padding:7px 10px;border-radius:10px;font-size:13px}
+.msg.admin{background:#e2e8f0;align-self:flex-start}.msg.me{background:var(--gold);align-self:flex-end}
+.msg .meta{font-size:10px;color:var(--muted);margin-top:2px;display:block}
+.auth-wrap{max-width:430px;margin:14px auto;padding:12px}
+.auth-tabs{display:flex;gap:8px;margin-bottom:12px}
+.auth-tabs button{flex:1;padding:10px;border-radius:8px;font-weight:700;background:#E9ECF3;color:var(--navy)}
+.auth-tabs button.active{background:var(--navy);color:var(--gold)}
+.size-btn{display:inline-block;padding:6px 12px;border:1px solid #d7dce6;border-radius:8px;margin:3px;font-size:13px;background:#fff;cursor:pointer}
+.size-btn.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+.steps{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.step{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;font-size:13px;background:#F8F9FB}
+.step.done{background:#E3F6EA;color:var(--green);font-weight:700}
+.step.active{background:#FFF6E0;color:#8A6416;font-weight:700;border:1px solid var(--gold)}
+.step .ic{width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center}
+.step.done .ic{background:var(--green);color:#fff}.step.active .ic{background:var(--gold);color:#fff}
+.urgent{background:#fde8e8;color:#C62828;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;display:inline-block;margin:2px 0}
+.sim-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.flash-two,#flashSale{display:flex!important;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:none}
+.flash-two::-webkit-scrollbar,#flashSale::-webkit-scrollbar{display:none}
+.flash-two>.c,#flashSale>.c{flex:0 0 168px;scroll-snap-align:start}
+.refcode{background:var(--navy);color:var(--gold);font-weight:800;padding:9px;border-radius:10px;text-align:center;margin:6px 0;font-size:16px}
+.wa-float{position:fixed;right:16px;bottom:82px;width:54px;height:54px;border-radius:50%;background:#25D366;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(37,211,102,.45);z-index:950}
+.wa-float svg{width:28px;height:28px}
+.tabs{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}
+.tab{padding:8px 14px;border-radius:20px;background:#E9ECF3;color:var(--navy);font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.tab.active{background:var(--navy);color:var(--gold)}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.stat{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 8px rgba(11,27,58,.06)}
+.stat .num{font-size:20px;font-weight:800}.stat .lbl{font-size:11px;color:var(--muted)}
+.back-btn{background:none;font-size:14px;font-weight:700;margin-bottom:8px;color:var(--navy);padding:4px 0}
+.notif-badge{position:absolute;top:-3px;right:-3px;background:var(--red);color:#fff;font-size:11px;font-weight:800;min-width:20px;height:20px;border-radius:10px;border:2px solid var(--navy);display:flex;align-items:center;justify-content:center}
+.msg-badge{position:absolute;top:-4px;right:-6px;background:var(--red);color:#fff;font-size:9px;font-weight:800;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 3px}
+.vid-box{margin:10px 0;border-radius:12px;overflow:hidden;background:#000}
+.vid-box video{width:100%;max-height:300px;display:block}
+.admin-head{background:var(--navy);color:var(--gold);font-size:18px;font-weight:900;padding:16px 14px;border-radius:0 0 20px 20px;margin:-14px -14px 12px}
+.disc-box{border:2px solid var(--gold);background:#FFF9EC;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700;font-size:15px}
+.disc-tag{background:#E3F6EA;color:var(--green);font-size:11px;font-weight:800;padding:4px 8px;border-radius:6px}
+.preview-box{border:2px dashed #E4D5B5;background:#FFFBF2;border-radius:12px;padding:12px;margin:10px 0}
+.prev-row{display:flex;align-items:baseline;gap:8px;margin:6px 0}
+.prev-pr{font-size:24px;font-weight:900;color:#C62828}
+.prev-old{font-size:16px;color:var(--muted);text-decoration:line-through}
+.prev-bd{background:var(--red);color:#fff;font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px}
+.prev-eco{color:var(--green);font-weight:800;font-size:14px}
+.vid-info{color:var(--green);font-weight:700;font-size:13px;margin-bottom:8px}
+.thumb-row{display:flex;gap:6px;margin:8px 0;overflow-x:auto;padding-bottom:4px}
+.thumb{flex:0 0 60px;height:60px;border-radius:8px;border:2px solid #E9ECF3;overflow:hidden;cursor:pointer;background:#E9ECF3;display:flex;align-items:center;justify-content:center;font-size:16px}
+.thumb.sel{border-color:var(--gold)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.hero-nav{display:flex;gap:6px;justify-content:center;padding:10px 0 0}
+.hero-nav span{width:6px;height:6px;border-radius:3px;background:#B8BDC9;cursor:pointer}
+.hero-nav span.on{width:20px;background:var(--navy)}
+.cat-circle{width:54px;height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.cat-peach{background:#FFE5D4}.cat-blue{background:#DCEBFF}.cat-yellow{background:#FFF2C2}.cat-pink{background:#FFDDE8}
+.empty-state{text-align:center;padding:40px 20px;color:var(--muted)}
+.empty-state .ico{font-size:48px;margin-bottom:12px}
+.bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:var(--navy);display:flex;justify-content:space-around;padding:10px 0 14px;z-index:900}
+.bottom-nav button{background:none;color:#8A94AD;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+.bottom-nav button.on{color:var(--gold);font-weight:700}
+.bottom-nav svg{width:22px;height:22px}
+.admin-btn-dot{width:34px;height:34px;border-radius:17px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:16px}
+.sec-title{font-size:16px;font-weight:800;margin-bottom:10px}
+.card-white{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(11,27,58,.07);margin-bottom:10px}
+.row-between{display:flex;justify-content:space-between;align-items:center}
+.flex-col{display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast hidden"></div>
+<div id="imgFullOverlay" onclick="this.style.display='none'"><img id="imgFullSrc" src=""></div>
+
+<!-- ================= AUTH ================= -->
+<div id="authScreen" class="r">
+  <div style="background:#0B1B3A;padding:20px 16px;border-radius:0 0 28px 28px">
+    <div style="font-size:28px;font-weight:900;color:#fff;text-align:center">DERA<span style="color:#D9AE5F">LEX</span></div>
+    <div style="text-align:center;font-size:12px;color:#C9CFDC;margin-top:4px">Achte Bon Pri · Ayiti</div>
+  </div>
+  <div class="auth-wrap">
+    <div class="c" style="padding:18px">
+      <h2 style="font-size:19px;margin-bottom:4px">Byenvini nan DERALEX</h2>
+      <p class="n" style="margin-bottom:12px">Kreye kont ou oswa konekte pou kòmanse achte bon pri yo.</p>
+      <div class="auth-tabs">
+        <button id="tabBtnLogin" class="active" onclick="switchAuth('login')">Konekte</button>
+        <button id="tabBtnReg" onclick="switchAuth('reg')">Kreye Kont</button>
+      </div>
+      <div id="loginForm">
+        <input class="input" id="liPhone" placeholder="Telefòn (+509...) oswa Imèl">
+        <input class="input" id="liPass" type="password" placeholder="Modpas ou">
+        <button class="btn-gold" onclick="doLogin()">KONEKTE</button>
+      </div>
+      <div id="regForm" class="hidden">
+        <input class="input" id="rgName" placeholder="Non ou konplè">
+        <input class="input" id="rgPhone" placeholder="Telefòn (+509...)">
+        <input class="input" id="rgEmail" placeholder="Imèl (opsyonèl)">
+        <select class="input" id="rgZone">
+          <option value="Pòtoprens">Zòn: Pòtoprens</option>
+          <option value="Delmas">Zòn: Delmas</option>
+          <option value="Petyonvil">Zòn: Petyonvil</option>
+          <option value="Lòt vil">Lòt vil</option>
+        </select>
+        <input class="input" id="rgAddr" placeholder="Adrès ou">
+        <input class="input" id="rgPass" type="password" placeholder="Modpas (omwen 4 karaktè)">
+        <input class="input" id="rgRef" placeholder="Kòd Referans yon zanmi (Opsyonèl)">
+        <button class="btn-gold" onclick="doRegister()">KREYE KONT MWEN</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="appScreen" class="r hidden">
+  <div id="appHeader" style="background:#0B1B3A;padding:14px 16px 16px;border-radius:0 0 24px 24px;display:flex;flex-direction:column;gap:12px;position:sticky;top:0;z-index:100">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div style="font-size:24px;font-weight:900;color:#fff;cursor:pointer" onclick="showTab('accueil')">DERA<span style="color:#D9AE5F">LEX</span></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="ib" style="background:#D9AE5F;box-shadow:0 0 0 4px rgba(217,174,95,.28)" onclick="askNotifPerm()">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3A" stroke-width="2.2"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21h4"/></svg>
+          <span id="notifCount" class="notif-badge">0</span>
+        </button>
+        <button class="ib" style="background:rgba(255,255,255,.12)" onclick="showTab('favs')">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/></svg>
+        </button>
+        <button class="ib" style="background:rgba(255,255,255,.12)" onclick="showTab('cart')">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 6h15l-1.5 9H8z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg>
+          <span id="cartBadge" class="notif-badge">0</span>
+        </button>
+        <button id="adminDotBtn" class="admin-btn-dot hidden" onclick="askAdminPass()">⚙️</button>
+      </div>
+    </div>
+    <div style="background:#fff;border-radius:14px;height:46px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px">
+      <input id="searchInput" placeholder="Chèche ròb, sak, soulye, telefòn..." oninput="debouncedSearch()" style="border:0;outline:none;flex:1;font-size:14px;color:#0B1B3A;background:transparent">
+      <button onclick="showTab('kategori')" style="background:#0B1B3A;color:#D9AE5F;font-size:12px;font-weight:700;padding:7px 10px;border-radius:8px">Filt</button>
+    </div>
+  </div>
+
+  <!-- ===== AKÈY ===== -->
+  <div id="tab-accueil">
+    <div class="c" id="dkNotifCard" style="margin:14px 16px 0;padding:14px;display:flex;flex-direction:column;gap:12px;border:1px solid #D9AE5F">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="width:44px;height:44px;border-radius:14px;background:#0B1B3A;display:flex;align-items:center;justify-content:center;font-size:20px">🔔</div>
+        <div style="flex:1"><div style="font-size:14px;font-weight:800">Pa rate okenn bon deal</div><div class="n">Alèt pri ki bese, Flash Sale ak swivi kòmand ou</div></div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button onclick="askNotifPerm()" style="flex:1;height:44px;border-radius:12px;background:#D9AE5F;color:#0B1B3A;font-size:14px;font-weight:800">Aktive notifikasyon</button>
+        <span style="font-size:12px;color:#5B6472;cursor:pointer" onclick="snoozeNotif()">Pita</span>
+      </div>
+    </div>
+
+    <div style="padding:14px 16px 0">
+      <div id="heroCard" style="border-radius:20px;background:#0B1B3A;padding:20px 18px;display:flex;flex-direction:column;gap:10px;height:180px;justify-content:center;position:relative;overflow:hidden">
+        <span style="position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:80px;background:#D9AE5F;opacity:.22"></span>
+        <span id="heroTag" style="align-self:flex-start;background:#E53935;color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:6px;position:relative">VANT FLASH · AYITI</span>
+        <div id="heroTitle" style="font-size:25px;font-weight:800;color:#fff;line-height:1.15;position:relative">Rabè jiska <span style="color:#D9AE5F">40%</span><br>sou nouvo koleksyon</div>
+        <button id="heroBtn" onclick="showTab('kategori')" style="align-self:flex-start;background:#D9AE5F;color:#0B1B3A;border-radius:10px;height:42px;padding:0 18px;font-size:13px;font-weight:800;position:relative">Achte kounye a</button>
+      </div>
+      <div class="hero-nav" id="heroDots"></div>
+    </div>
+
+    <div class="c" style="margin:12px 16px 0;padding:12px 6px;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;text-align:center">
+      <div class="cat">🚚<br>Livrezon rapid</div>
+      <div class="cat">🛡️<br>Peman sekirize</div>
+      <div class="cat">↩️<br>Retou fasil</div>
+      <div class="cat">💬<br>Sipò WhatsApp</div>
+    </div>
+
+    <div class="s">
+      <div class="h">Kategori yo<a onclick="showTab('kategori')" style="font-size:13px;color:#8A6416;cursor:pointer">Gade tout</a></div>
+      <div id="homeCats" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px"></div>
+    </div>
+
+    <div class="s" id="flashSec">
+      <div class="h"><span>🔥 Flash Sale</span><span style="display:flex;gap:4px"><span class="tm" id="tmH">02</span>:<span class="tm" id="tmM">14</span>:<span class="tm" id="tmS">36</span></span></div>
+      <div class="flash-two" id="flashSale"></div>
+      <div id="shipBox" style="margin-top:12px;background:#FFF6E0;border:1px solid #D9AE5F;border-radius:14px;padding:12px 14px">
+        <span id="shipText" style="font-size:13px;font-weight:600">Ajoute 3 500 HTG ankò pou livrezon gratis</span>
+        <div class="ship-prog" style="margin-top:6px"><div id="shipProg" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="s" id="rewardsSec">
+      <div class="h"><span>Rekonpans chak jou</span><span id="ptsLabel" style="font-size:13px;font-weight:700;color:#8A6416">0 pwen</span></div>
+      <div class="c" style="padding:14px;display:flex;flex-direction:column;gap:12px">
+        <div id="rewardDots" style="display:flex;justify-content:space-between"></div>
+        <button class="btn-navy" id="checkinBtn" onclick="doCheckin()">Pran 10 pwen jodi a</button>
+      </div>
+      <div id="welcomeBox" style="margin-top:12px;border-radius:16px;background:#0B1B3A;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <div>
+          <div style="font-size:12px;color:#C9CFDC">Bonis Byenvini ou</div>
+          <div id="welcomeCode" style="font-size:20px;font-weight:800;color:#D9AE5F;letter-spacing:1px">—</div>
+          <div style="font-size:12px;color:#fff" id="welcomeDesc">10% sou premye kòmand</div>
+          <div style="font-size:11px;color:#D9AE5F;margin-top:2px" id="refCodeLine"></div>
+        </div>
+        <button onclick="copyWelcome()" style="height:44px;padding:0 14px;border-radius:12px;background:#D9AE5F;color:#0B1B3A;font-size:13px;font-weight:800">Kopye</button>
+      </div>
+    </div>
+
+    <div class="s">
+      <div class="h">Nouvo piblikasyon</div>
+      <div class="g" id="productGrid"></div>
+      <div id="loadMoreBox" style="text-align:center;margin-top:12px"></div>
+    </div>
+
+    <div class="s" id="trackSec">
+      <div class="h">Kòmand ou an kou</div>
+      <div class="c" style="padding:14px;display:flex;flex-direction:column;gap:10px" id="homeOrderTrack"></div>
+    </div>
+
+    <div class="s" id="reviewsSec">
+      <div class="h">Kliyan nou yo di</div>
+      <div class="c" style="padding:14px;display:flex;flex-direction:column;gap:10px" id="homeReviews"></div>
+    </div>
+
+    <div class="s" style="padding-bottom:20px">
+      <div style="border-radius:18px;background:#0B1B3A;padding:16px;color:#fff;display:flex;flex-direction:column;gap:10px">
+        <span style="font-size:15px;font-weight:800;color:#D9AE5F">Poukisa fè DERALEX konfyans?</span>
+        <div style="font-size:13px;line-height:1.5">✅ Kont verifye pa SMS/WhatsApp<br>✅ Chak peman verifye pa yon moun<br>✅ Done ou yo pwoteje<br>✅ Retou aksepte nan 7 jou</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== KATEGORI ===== -->
+  <div id="tab-kategori" class="hidden">
+    <div class="s">
+      <div class="h">Tout Kategori yo</div>
+      <div id="catGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px"></div>
+      <div id="catProducts" class="g" style="margin-top:16px"></div>
+    </div>
+  </div>
+
+  <!-- ===== FAVS ===== -->
+  <div id="tab-favs" class="hidden">
+    <div class="s">
+      <div class="h">Favori ou yo</div>
+      <div id="favsGrid" class="g"></div>
+    </div>
+  </div>
+
+  <!-- ===== CART ===== -->
+  <div id="tab-cart" class="hidden">
+    <div class="s">
+      <div class="h">Panèy ou</div>
+      <div id="cartList"></div>
+      <div id="cartSummary" class="c" style="padding:14px;margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- ===== PROFIL ===== -->
+  <div id="tab-profil" class="hidden">
+    <div class="s">
+      <div class="h">Kont Mwen</div>
+      <div class="c" style="padding:14px">
+        <div id="profName" style="font-size:17px;font-weight:800"></div>
+        <div id="profPhone" class="n"></div>
+        <div id="profAddr" class="n"></div>
+      </div>
+      <div class="c" style="padding:14px;margin-top:12px">
+        <div style="font-weight:800;margin-bottom:8px">Bonis Byenvini</div>
+        <div id="profWelcomeCode" class="refcode">—</div>
+        <div id="profWelcomeDesc" class="n"></div>
+        <button class="btn-gold" style="margin-top:8px" onclick="copyWelcome()">Kopye Kòd la</button>
+      </div>
+      <div class="c" style="padding:14px;margin-top:12px">
+        <div style="font-weight:800;margin-bottom:8px">Chat ak Admin</div>
+        <div class="chat-box" id="chatBox"></div>
+        <div style="display:flex;gap:6px">
+          <input class="input" id="chatInput" placeholder="Ekri mesaj ou..." style="margin:0;flex:1">
+          <button class="btn-navy" style="width:auto;padding:0 16px" onclick="sendChat()">Voye</button>
+        </div>
+      </div>
+      <button class="btn-red" style="margin-top:12px" onclick="doLogout()">Dekonekte</button>
+    </div>
+  </div>
+
+  <!-- ===== ADMIN ===== -->
+  <div id="tab-admin" class="hidden">
+    <div class="s" style="padding-top:14px">
+      <div class="admin-head">ADMIN — DERALEX</div>
+      <div class="tabs" id="adminTabs">
+        <div class="tab active" onclick="adminTab('products')">Pwodwi</div>
+        <div class="tab" onclick="adminTab('orders')">Kòmand</div>
+        <div class="tab" onclick="adminTab('customers')">Kliyan</div>
+        <div class="tab" onclick="adminTab('coupons')">Koupon</div>
+        <div class="tab" onclick="adminTab('activity')">Aktivite</div>
+      </div>
+      <div id="adminContent"></div>
+    </div>
+  </div>
+
+  <!-- ===== BOTTOM NAV ===== -->
+  <div class="bottom-nav" id="bottomNav">
+    <button class="on" data-tab="accueil" onclick="showTab('accueil')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>Akèy
+    </button>
+    <button data-tab="kategori" onclick="showTab('kategori')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Kategori
+    </button>
+    <button data-tab="cart" onclick="showTab('cart')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6h15l-1.5 9H8z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/></svg>Panèy
+    </button>
+    <button data-tab="profil" onclick="showTab('profil')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Pwofil
+    </button>
+  </div>
+
+  <!-- WhatsApp float -->
+  <a class="wa-float" href="https://wa.me/50937698893" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 3.9A11.9 11.9 0 0 0 4 18.5L2.5 22l3.6-1.4A12 12 0 1 0 20 3.9zM12 20a8 8 0 0 1-4.1-1.1l-.3-.2-2.1.8.8-2-.2-.3A8 8 0 1 1 12 20z"/></svg>
+  </a>
+</div>
+
+<!-- ================= DETAY PWODWI (MODAL) ================= -->
+<div id="productModal" class="hidden" style="position:fixed;inset:0;background:rgba(11,27,58,.6);z-index:9999;display:flex;align-items:flex-end;justify-content:center">
+  <div style="width:100%;max-width:430px;background:#fff;border-radius:20px 20px 0 0;max-height:92vh;overflow-y:auto;padding:16px">
+    <div class="row-between" style="margin-bottom:10px">
+      <div class="sec-title">Detay Pwodwi</div>
+      <button onclick="closeProduct()" style="background:#E9ECF3;border-radius:50%;width:32px;height:32px;font-size:16px">✕</button>
+    </div>
+    <div id="pmContent"></div>
+  </div>
+</div>
+
+<!-- ================= CHECKOUT (MODAL) ================= -->
+<div id="checkoutModal" class="hidden" style="position:fixed;inset:0;background:rgba(11,27,58,.6);z-index:9999;display:flex;align-items:flex-end;justify-content:center">
+  <div style="width:100%;max-width:430px;background:#fff;border-radius:20px 20px 0 0;max-height:92vh;overflow-y:auto;padding:16px">
+    <div class="row-between" style="margin-bottom:10px">
+      <div class="sec-title">Finalize Kòmand</div>
+      <button onclick="closeCheckout()" style="background:#E9ECF3;border-radius:50%;width:32px;height:32px;font-size:16px">✕</button>
+    </div>
+    <div id="coContent"></div>
+  </div>
+</div>
+
+<!-- ================= ADMIN LOGIN MODAL ================= -->
+<div id="adminLoginModal" class="hidden" style="position:fixed;inset:0;background:rgba(11,27,58,.7);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px">
+  <div class="c" style="padding:18px;width:100%;max-width:340px">
+    <div style="font-weight:900;font-size:17px;margin-bottom:8px">Antre kòm Admin</div>
+    <input class="input" id="adminPassInput" type="password" placeholder="Modpas Admin">
+    <div style="display:flex;gap:8px">
+      <button class="btn-navy" onclick="checkAdminPass()">Antre</button>
+      <button class="btn-red" onclick="closeAdminLogin()">Anile</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MANIFEST + SW (Moso 3 ap fini) ================= -->
