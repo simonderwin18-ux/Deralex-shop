@@ -1347,8 +1347,8 @@ function renderAdminProducts(c) {
       <input class="input" id="apImage" placeholder="URL Foto (opsyonèl)">
       <input class="input" id="apDesc" placeholder="Deskripsyon">
       <input class="input" id="apVideo" placeholder="URL Videyo mp4 (opsyonèl)">
-      const videoFile = document.getElementById("apVideoFile").files[0];
-const video = videoFile ? await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(videoFile); }) : "";
+      <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">📸 Enpòte Foto<input type="file" id="apPhotoFile" accept="image/*" multiple style="display:none"></label>
+      <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">🎥 Enpòte Videyo<input type="file" id="apVideoFile" accept="video/mp4,video/webm" style="display:none"></label>
       <div class="disc-box" id="apPreview" style="margin-top:8px"><span>Apèsi: Antre pri pou wè rabè a</span></div>
       <button class="btn-gold" onclick="adminSaveProduct()">Sove Pwodwi</button>
     </div>
