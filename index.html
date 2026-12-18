@@ -738,29 +738,6 @@ function productCardHTML(p, flash = false) {
     ${freeShip ? `<span class="v" style="margin-top:4px">Livrezon gratis</span>` : ""}
   </div>`;
 }
-  const pct = discountPct(p.price, p.oldPrice);
-  const isFav = favs.includes(p.id);
-  const freeShip = Number(p.price) >= FREE_SHIP_MIN;
-  const lowStock = Number(p.stock || 0) <= 5 && Number(p.stock || 0) > 0;
-  const photo = p.image || (p.images && p.images[0]) || "";
-  return `
-  <div class="c p" onclick="openProduct('${p.id}')">
-    <div class="ph">
-      ${photo ? `<img src="${esc(photo)}" alt="${esc(p.name)}" onerror="this.style.display='none'">` : `<span>📦</span>`}
-      ${pct > 0 ? `<span class="bd">-${pct}%</span>` : ""}
-      <button class="favb" onclick="event.stopPropagation();toggleFav('${p.id}')">${isFav ? "❤️" : "🤍"}</button>
-    </div>
-    <div class="t">${esc(p.name || "Pwodwi")}</div>
-    <div class="n">⭐ ${p.rating || "4.8"} · ${p.sold || 0} vann</div>
-    <div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap">
-      <span class="pr">${fmt(p.price)}</span>
-      ${p.oldPrice && p.oldPrice > p.price ? `<span class="o">${fmt(p.oldPrice)}</span>` : ""}
-    </div>
-    ${freeShip ? `<span class="v">Livrezon gratis</span>` : ""}
-    ${lowStock ? `<span class="urgent">Rete ${p.stock} sèlman</span>` : ""}
-  </div>`;
-}
-
 let unsubProducts = null;
 function listenProducts() {
   if (unsubProducts) unsubProducts();
