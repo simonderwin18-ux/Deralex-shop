@@ -1347,6 +1347,8 @@ function renderAdminProducts(c) {
       <input class="input" id="apImage" placeholder="URL Foto (opsyonèl)">
       <input class="input" id="apDesc" placeholder="Deskripsyon">
       <input class="input" id="apVideo" placeholder="URL Videyo mp4 (opsyonèl)">
+      const videoFile = document.getElementById("apVideoFile").files[0];
+const video = videoFile ? await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(videoFile); }) : "";
       <div class="disc-box" id="apPreview" style="margin-top:8px"><span>Apèsi: Antre pri pou wè rabè a</span></div>
       <button class="btn-gold" onclick="adminSaveProduct()">Sove Pwodwi</button>
     </div>
