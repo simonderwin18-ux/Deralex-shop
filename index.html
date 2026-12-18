@@ -1301,3 +1301,295 @@ window.__DERALEX__ = {
 
 // ===== FIN MOSO 2 =====
 </script>
+<script type="module">
+// ===== MOSO 3: ADMIN PANEL + NOTIF + CHAT =====
+const D = window.__DERALEX__;
+const { db, ref, set, get, push, update, remove, onValue, fmt, esc, discountPct, toast, vibrate, beep, ADMIN_PHONE, FREE_SHIP_MIN, CATS } = D;
+
+let adminCurrent = "products";
+
+window.adminTab = function (tab) {
+  adminCurrent = tab;
+  const order = ["products", "orders", "customers", "coupons", "activity"];
+  document.querySelectorAll("#adminTabs .tab").forEach((t, i) => {
+    t.classList.toggle("active", order[i] === tab);
+  });
+  renderAdmin();
+};
+
+function renderAdmin() {
+  const c = document.getElementById("adminContent");
+  if (!c) return;
+  if (adminCurrent === "products") renderAdminProducts(c);
+  if (adminCurrent === "orders") renderAdminOrders(c);
+  if (adminCurrent === "customers") renderAdminCustomers(c);
+  if (adminCurrent === "coupons") renderAdminCoupons(c);
+  if (adminCurrent === "activity") renderAdminActivity(c);
+}
+
+// ===== PWODWI =====
+function renderAdminProducts(c) {
+  c.innerHTML = `
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">➕ Ajoute Pwodwi</div>
+      <input class="input" id="apName" placeholder="Non pwodwi">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="apPrice" type="number" placeholder="Pri (G)">
+        <input class="input" id="apOld" type="number" placeholder="Ansyen Pri (G)">
+      </div>
+      <select class="input" id="apCat">${CATS.map(x => `<option value="${x.id}">${x.label}</option>`).join("")}</select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="apStock" type="number" placeholder="Stòk">
+        <input class="input" id="apSizes" placeholder="Gwosè (S,M,L)">
+      </div>
+      <input class="input" id="apColors" placeholder="Koulè (Nwa,Blan)">
+      <input class="input" id="apImage" placeholder="URL Foto (opsyonèl)">
+      <input class="input" id="apDesc" placeholder="Deskripsyon">
+      <input class="input" id="apVideo" placeholder="URL Videyo mp4 (opsyonèl)">
+      <div class="disc-box" id="apPreview" style="margin-top:8px"><span>Apèsi: Antre pri pou wè rabè a</span></div>
+      <button class="btn-gold" onclick="adminSaveProduct()">Sove Pwodwi</button>
+    </div>
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">📦 Lis Pwodwi yo</div>
+      <div id="adminProductList"></div>
+    </div>
+  `;
+  const priceI = document.getElementById("apPrice");
+  const oldI = document.getElementById("apOld");
+  const prev = document.getElementById("apPreview");
+  function updPrev() {
+    const p = Number(priceI.value || 0), o = Number(oldI.value || 0);
+    const pct = discountPct(p, o);
+    prev.innerHTML = `<span>Pri: <b>${fmt(p)}</b> ${o > p ? `<span class="o">${fmt(o)}</span> <span class="prev-bd">-${pct}%</span>` : ""}</span>`;
+  }
+  priceI.addEventListener("input", updPrev);
+  oldI.addEventListener("input", updPrev);
+
+  const list = document.getElementById("adminProductList");
+  const arr = Object.entries(D.products() || {});
+  if (!arr.length) { list.innerHTML = `<div class="n">Pa gen pwodwi ankò.</div>`; return; }
+  list.innerHTML = arr.map(([id, p]) => `
+    <div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:8px 0">
+      <div style="width:50px;height:50px;border-radius:8px;background:#E9ECF3;overflow:hidden;flex:0 0 50px">
+        ${p.image ? `<img src="${esc(p.image)}" style="width:100%;height:100%;object-fit:cover">` : "📦"}
+      </div>
+      <div style="flex:1">
+        <div style="font-weight:700;font-size:13px">${esc(p.name)}</div>
+        <div class="n">${fmt(p.price)} · Stòk: ${p.stock || 0}</div>
+      </div>
+      <button class="btn-red" style="width:auto;height:34px;padding:0 10px" onclick="adminDeleteProduct('${id}')">Efase</button>
+    </div>
+  `).join("");
+}
+
+window.adminSaveProduct = async function () {
+  const name = document.getElementById("apName").value.trim();
+  const price = Number(document.getElementById("apPrice").value || 0);
+  const oldPrice = Number(document.getElementById("apOld").value || 0);
+  const category = document.getElementById("apCat").value;
+  const stock = Number(document.getElementById("apStock").value || 0);
+  const sizes = document.getElementById("apSizes").value.trim();
+  const colors = document.getElementById("apColors").value.trim();
+  const image = document.getElementById("apImage").value.trim();
+  const desc = document.getElementById("apDesc").value.trim();
+  const video = document.getElementById("apVideo").value.trim();
+  if (!name || !price) return toast("Ranpli non ak pri");
+  const id = "P-" + Date.now().toString(36).toUpperCase();
+  await set(ref(db, "products/" + id), {
+    id, name, price, oldPrice, category, stock, sizes, colors, image, desc,
+    video, rating: "4.8", sold: 0, createdAt: Date.now()
+  });
+  toast("Pwodwi ajoute ✅");
+  beep(); vibrate();
+  renderAdmin();
+};
+
+window.adminDeleteProduct = async function (id) {
+  if (!confirm("Efase pwodwi sa a?")) return;
+  await remove(ref(db, "products/" + id));
+  toast("Pwodwi efase");
+  renderAdmin();
+};
+
+// ===== KÒMAND =====
+function renderAdminOrders(c) {
+  c.innerHTML = `<div class="card-white"><div style="font-weight:800;font-size:16px;margin-bottom:10px">🛒 Tout Kòmand yo</div><div id="adminOrdersList">Chajman...</div></div>`;
+  onValue(ref(db, "orders"), (snap) => {
+    const list = document.getElementById("adminOrdersList");
+    if (!list) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (!arr.length) { list.innerHTML = `<div class="n">Pa gen kòmand ankò.</div>`; return; }
+    const statuses = [
+      ["ann_attente", "An attant"], ["konfime", "Konfime"], ["prepare", "Prepare"],
+      ["livre", "Livrezon"], ["fini", "Fini"], ["rejte", "Rejte"]
+    ];
+    list.innerHTML = arr.map(o => `
+      <div style="border-bottom:1px solid #eee;padding:10px 0">
+        <div class="row-between"><b>${o.id}</b><span class="pill pill-b">${fmt(o.total)}</span></div>
+        <div class="n">${esc(o.name)} · ${esc(o.phone)} · ${esc(o.pay)}</div>
+        <div class="n">${esc(o.addr)}</div>
+        <div class="n">Koupon: ${o.coupon ? esc(o.coupon) : "—"} · Rabè: ${fmt(o.discount || 0)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          ${statuses.map(([v, l]) => `<button class="size-btn ${o.status === v ? "sel" : ""}" onclick="adminSetOrderStatus('${o.id}','${v}')">${l}</button>`).join("")}
+        </div>
+      </div>
+    `).join("");
+  });
+}
+
+window.adminSetOrderStatus = async function (id, status) {
+  await update(ref(db, "orders/" + id), { status, updatedAt: Date.now() });
+  await push(ref(db, "adminNotifications"), {
+    type: "order_status", text: `Kòmand ${id} chanje estati → ${status}`, at: Date.now(), read: false
+  });
+  toast("Estati mete ajou ✅");
+};
+
+// ===== KLIYAN =====
+function renderAdminCustomers(c) {
+  c.innerHTML = `<div class="card-white"><div style="font-weight:800;font-size:16px;margin-bottom:10px">👥 Kliyan yo</div><div id="adminCustomersList">Chajman...</div></div>`;
+  onValue(ref(db, "users"), (snap) => {
+    const list = document.getElementById("adminCustomersList");
+    if (!list) return;
+    const arr = Object.values(snap.val() || {});
+    if (!arr.length) { list.innerHTML = `<div class="n">Pa gen kliyan ankò.</div>`; return; }
+    list.innerHTML = arr.map(u => `
+      <div style="border-bottom:1px solid #eee;padding:8px 0">
+        <div style="font-weight:700">${esc(u.name)}</div>
+        <div class="n">${esc(u.phone)} · ${esc(u.zone || "")} · ${u.points || 0} pwen</div>
+        <div class="n">Bonis: ${esc(u.welcomeCode || "—")}</div>
+        <div class="n">Ref: ${esc(u.refCode || "—")}</div>
+      </div>
+    `).join("");
+  });
+}
+
+// ===== KOUPON =====
+function renderAdminCoupons(c) {
+  c.innerHTML = `
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">🎟️ Kreye Kòd Promo</div>
+      <input class="input" id="acCode" placeholder="Kòd (pa egz. VANT20)">
+      <select class="input" id="acType">
+        <option value="percent">Pousantaj (%)</option>
+        <option value="fixed">Montan fiks (G)</option>
+      </select>
+      <input class="input" id="acValue" type="number" placeholder="Valè (10 pou 10%, 500 pou 500 G)">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="acMin" type="number" placeholder="Minimòm (G)">
+        <input class="input" id="acMax" type="number" placeholder="Plafon (G)">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input class="input" id="acUses" type="number" placeholder="Max itilizasyon">
+        <input class="input" id="acExp" type="date" placeholder="Ekspire">
+      </div>
+      <button class="btn-gold" onclick="adminSaveCoupon()">Kreye Kòd la</button>
+    </div>
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:10px">📋 Lis Kòd yo</div>
+      <div id="adminCouponList">Chajman...</div>
+    </div>
+  `;
+  onValue(ref(db, "coupons"), (snap) => {
+    const list = document.getElementById("adminCouponList");
+    if (!list) return;
+    const arr = Object.entries(snap.val() || {});
+    if (!arr.length) { list.innerHTML = `<div class="n">Pa gen kòd promo ankò.</div>`; return; }
+    list.innerHTML = arr.map(([code, cp]) => `
+      <div style="border-bottom:1px solid #eee;padding:8px 0">
+        <div class="row-between">
+          <b>${esc(code)}</b>
+          <span class="pill ${cp.active === false ? "pill-r" : "pill-g"}">${cp.active === false ? "Dezaktive" : "Aktif"}</span>
+        </div>
+        <div class="n">${cp.type === "percent" ? cp.value + "%" : fmt(cp.value)} · Itilize: ${cp.usedCount || 0}/${cp.maxUses || "∞"}</div>
+        <div class="n">Min: ${fmt(cp.minOrder || 0)} · Max: ${fmt(cp.maxDiscount || 0)}</div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="size-btn" onclick="adminToggleCoupon('${code}', ${cp.active === false})">${cp.active === false ? "Aktive" : "Dezaktive"}</button>
+          <button class="btn-red" style="width:auto;height:32px;padding:0 10px" onclick="adminDeleteCoupon('${code}')">Efase</button>
+        </div>
+      </div>
+    `).join("");
+  });
+}
+
+window.adminSaveCoupon = async function () {
+  const code = document.getElementById("acCode").value.trim().toUpperCase();
+  const type = document.getElementById("acType").value;
+  const value = Number(document.getElementById("acValue").value || 0);
+  const minOrder = Number(document.getElementById("acMin").value || 0);
+  const maxDiscount = Number(document.getElementById("acMax").value || 0);
+  const maxUses = Number(document.getElementById("acUses").value || 0);
+  const expDate = document.getElementById("acExp").value;
+  if (!code || !value) return toast("Ranpli kòd ak valè");
+  const expiresAt = expDate ? new Date(expDate).getTime() : 0;
+  await set(ref(db, "coupons/" + code), {
+    code, type, value, minOrder, maxDiscount, maxUses, usedCount: 0,
+    perUserOnce: true, expiresAt, active: true,
+    createdBy: D.user().name || "Admin", createdAt: Date.now()
+  });
+  toast("Kòd " + code + " kreye ✅");
+  beep(); vibrate();
+  renderAdmin();
+};
+
+window.adminToggleCoupon = async function (code, newState) {
+  await update(ref(db, "coupons/" + code), { active: newState });
+  toast("Kòd mete ajou");
+};
+window.adminDeleteCoupon = async function (code) {
+  if (!confirm("Efase kòd " + code + "?")) return;
+  await remove(ref(db, "coupons/" + code));
+  toast("Kòd efase");
+};
+
+// ===== AKTIVITE =====
+function renderAdminActivity(c) {
+  c.innerHTML = `
+    <div class="card-white">
+      <div class="row-between"><div style="font-weight:800;font-size:16px">🔔 Notifikasyon Admin</div><button class="size-btn" onclick="adminMarkNotifsRead()">Make tout li</button></div>
+      <div id="adminNotifList" style="margin-top:8px">Chajman...</div>
+    </div>
+    <div class="card-white">
+      <div style="font-weight:800;font-size:16px;margin-bottom:8px">📜 Aktivite Kliyan yo</div>
+      <div id="adminActList">Chajman...</div>
+    </div>
+  `;
+  onValue(ref(db, "adminNotifications"), (snap) => {
+    const list = document.getElementById("adminNotifList");
+    if (!list) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+    if (!arr.length) { list.innerHTML = `<div class="n">Pa gen notifikasyon.</div>`; return; }
+    list.innerHTML = arr.map(n => `
+      <div style="border-bottom:1px solid #eee;padding:6px 0;font-size:13px;${n.read ? "" : "font-weight:700"}">
+        ${esc(n.text)}
+        <div class="n">${new Date(n.at || Date.now()).toLocaleString()}</div>
+      </div>
+    `).join("");
+  });
+  onValue(ref(db, "activity"), (snap) => {
+    const list = document.getElementById("adminActList");
+    if (!list) return;
+    const arr = Object.values(snap.val() || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 50);
+    if (!arr.length) { list.innerHTML = `<div class="n">Pa gen aktivite.</div>`; return; }
+    list.innerHTML = arr.map(a => `
+      <div style="border-bottom:1px solid #eee;padding:6px 0;font-size:13px">
+        ${esc(a.text)}
+        <div class="n">${new Date(a.at || Date.now()).toLocaleString()}</div>
+      </div>
+    `).join("");
+  });
+}
+
+window.adminMarkNotifsRead = async function () {
+  const snap = await get(ref(db, "adminNotifications"));
+  const all = snap.val() || {};
+  const updates = {};
+  Object.keys(all).forEach(k => { updates[k + "/read"] = true; });
+  if (Object.keys(updates).length) await update(ref(db, "adminNotifications"), updates);
+  toast("Tout notifikasyon li ✅");
+};
+
+// ===== FIN MOSO 3 =====
+</script>
+</body>
+</html>
