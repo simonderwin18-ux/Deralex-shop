@@ -1681,6 +1681,60 @@ window.adminMarkNotifsRead = async function () {
     }
   };
 })();
+// ===== PATCH KONPLÈ: NOTIF + FOTO + PÈMANAN =====
+(function(){
+  // 1. Fòma imaj la nan paj detay (pa koupe)
+  const style = document.createElement("style");
+  style.textContent = `
+    #pmContent .ph { aspect-ratio: auto !important; min-height: 260px; max-height: 520px; }
+    #pmContent .ph img { object-fit: contain !important; background: #E9ECF3; width: 100%; height: 100%; }
+    #pmContent .vid-box video { max-height: 360px; width: 100%; object-fit: contain; background: #000; }
+  `;
+  document.head.appendChild(style);
+
+  // 2. Ranplase adminSaveProduct pou son + vibre + toast + notif
+  const _origSave = window.adminSaveProduct;
+  window.adminSaveProduct = async function () {
+    try {
+      await _origSave.apply(this, arguments);
+      if (window.__DERALEX__ && window.__DERALEX__.beep) window.__DERALEX__.beep();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      if (window.__DERALEX__ && window.__DERALEX__.toast) window.__DERALEX__.toast("✅ Pwodwi ajoute ak siksè!", 3500);
+      if ("Notification" in window) {
+        if (Notification.permission === "granted") {
+          new Notification("DERALEX", { body: "✅ Pwodwi ajoute ak siksè!" });
+        } else if (Notification.permission !== "denied") {
+          Notification.requestPermission().then(p => {
+            if (p === "granted") new Notification("DERALEX", { body: "✅ Pwodwi ajoute ak siksè!" });
+          });
+        }
+      }
+    } catch (e) {
+      console.error(e);
+      if (window.__DERALEX__ && window.__DERALEX__.toast) window.__DERALEX__.toast("Erè: " + e.message);
+    }
+  };
+
+  // 3. Fòse tout pwodwi yo rete vizib (pa gen disparisyon)
+  const _origRenderProducts = window.renderProducts || function(){};
+  setTimeout(() => {
+    if (window.__DERALEX__ && window.__DERALEX__.db) {
+      const D = window.__DERALEX__;
+      D.onValue(D.ref(D.db, "products"), (snap) => {
+        const prods = snap.val() || {};
+        window.products = prods;
+        if (typeof window.renderProducts === "function") window.renderProducts();
+        if (typeof window.renderFlash === "function") window.renderFlash();
+      });
+    }
+  }, 800);
+
+  // 4. Fòse bouton admin parèt
+  setTimeout(() => {
+    const btn = document.getElementById("adminDotBtn");
+    if (btn) btn.classList.remove("hidden");
+  }, 1000);
+})();
 </script>
 </body>
 </html>
