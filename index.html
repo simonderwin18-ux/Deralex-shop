@@ -717,6 +717,30 @@ function productCardHTML(p, flash = false) {
   const pct = discountPct(p.price, p.oldPrice);
   const isFav = favs.includes(p.id);
   const freeShip = Number(p.price) >= FREE_SHIP_MIN;
+  const remain = Number(p.remain || 0);
+  const stockPct = Math.min(100, (remain / 20) * 100);
+  const photo = p.image || (p.images && p.images[0]) || "";
+  const priceStr = Number(p.price || 0).toLocaleString("fr-FR") + " HTG";
+  const oldStr = p.oldPrice && p.oldPrice > p.price ? Number(p.oldPrice).toLocaleString("fr-FR") : "";
+  return `
+  <div class="c p" onclick="openProduct('${p.id}')">
+    <div class="ph">
+      ${photo ? `<img src="${photo}" alt="${esc(p.name)}" onerror="this.style.display='none'">` : `<span>Foto ${esc((p.category || "pwodwi").toLowerCase())}</span>`}
+      ${pct > 0 ? `<span class="bd">-${pct}%</span>` : ""}
+      <button class="favb" onclick="event.stopPropagation();toggleFav('${p.id}')">${isFav ? "❤️" : "🤍"}</button>
+    </div>
+    <div class="t">${esc(p.name || "Pwodwi")}</div>
+    <div style="display:flex;gap:6px;align-items:baseline;flex-wrap:wrap">
+      <span class="pr">${priceStr}</span>
+      ${oldStr ? `<span class="o">${oldStr}</span>` : ""}
+    </div>
+    ${remain > 0 ? `<div style="height:6px;background:#eee;border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:6px;background:#E53935;width:${stockPct}%;border-radius:3px"></div></div><div class="n" style="margin-top:4px">Sèlman ${remain} rete</div>` : `<span class="urgent" style="margin-top:4px">Fini</span>`}
+    ${freeShip ? `<span class="v" style="margin-top:4px">Livrezon gratis</span>` : ""}
+  </div>`;
+}
+  const pct = discountPct(p.price, p.oldPrice);
+  const isFav = favs.includes(p.id);
+  const freeShip = Number(p.price) >= FREE_SHIP_MIN;
   const lowStock = Number(p.stock || 0) <= 5 && Number(p.stock || 0) > 0;
   const photo = p.image || (p.images && p.images[0]) || "";
   return `
