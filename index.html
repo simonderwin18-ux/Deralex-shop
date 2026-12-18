@@ -1393,7 +1393,8 @@ window.adminSaveProduct = async function () {
   const stock = Number(document.getElementById("apStock").value || 0);
   const sizes = document.getElementById("apSizes").value.trim();
   const colors = document.getElementById("apColors").value.trim();
-  const image = document.getElementById("apImage").value.trim();
+  const photoFiles = document.getElementById("apPhotoFile").files;
+  const image = photoFiles && photoFiles[0] ? await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(photoFiles[0]); }) : "";
   const desc = document.getElementById("apDesc").value.trim();
   const video = document.getElementById("apVideo").value.trim();
   if (!name || !price) return toast("Ranpli non ak pri");
