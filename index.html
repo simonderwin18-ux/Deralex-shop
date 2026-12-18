@@ -390,6 +390,7 @@ let cart = JSON.parse(localStorage.getItem("deralex_cart") || "[]");
 let favs = JSON.parse(localStorage.getItem("deralex_favs") || "[]");
 let activeCoupon = null, currentCategory = "Tout", currentFilter = "tout", searchTerm = "", isAdmin = false, heroIndex = 0;
 let flashEnd = Date.now() + 2 * 3600 * 1000 + 14 * 60 * 1000 + 36 * 1000;
+let productsLoaded = false; // PWOTEKSYON POU PA VIDE PWODWI YO
 
 function $(id){ return document.getElementById(id); }
 function fmt(n){ return Number(n||0).toLocaleString("fr-FR") + " HTG"; }
@@ -452,16 +453,39 @@ window.doLogout = function(){ localStorage.removeItem("deralex_uid"); localStora
 async function restoreSession(){
   const uid = localStorage.getItem("deralex_uid");
   if(!uid) return;
-  const snap = await get(ref(db,"users/"+uid));
-  if(snap.exists()){ userData = snap.val(); currentUser = { uid }; enterApp(); }
+  try {
+    const snap = await get(ref(db,"users/"+uid));
+    if(snap.exists()){ 
+      userData = snap.val(); 
+      currentUser = { uid }; 
+      setTimeout(enterApp, 100); // Tann 100ms pou DOM la pare
+    }
+  } catch(e) { console.error("restoreSession:", e); }
 }
 
 function enterApp(){
   $("authScreen").classList.add("hidden");
   $("appScreen").classList.remove("hidden");
   renderHomeCats(); renderCatGrid(); renderProfile();
-  listenProducts(); listenUserData(); listenChat(); listenOrders(); listenNotifs();
   startTimers(); updateCartUI(); renderFavs();
+  listenUserData(); listenChat(); listenOrders(); listenNotifs();
+
+  // PWOTEKSYON: Chaje pwodwi yo AN PREMYE (tann li fin chaje)
+  get(ref(db,"products")).then(snap => {
+    const data = snap.val();
+    if (data && Object.keys(data).length > 0) {
+      products = data;
+      productsLoaded = true;
+      renderProducts();
+      renderFlash();
+      if(!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
+    }
+    // Apre sa, koute chanjman yo
+    listenProducts();
+  }).catch(e => {
+    console.error("init products:", e);
+    listenProducts();
+  });
 }
 
 window.showTab = function(tab){
@@ -514,7 +538,20 @@ let unsubProducts = null;
 function listenProducts(){
   if(unsubProducts) unsubProducts();
   unsubProducts = onValue(ref(db,"products"), snap=>{
-    products = snap.val()||{};
+    const data = snap.val();
+    // PWOTEKSYON PÈMANAN: Si data a null men nou te deja gen pwodwi, PA VIDE YO
+    if (data === null) {
+      const currentCount = Object.keys(products || {}).length;
+      if (currentCount > 0) {
+        console.log("⚠️ products null — on garde les", currentCount, "produits");
+        return;
+      }
+      products = {};
+      productsLoaded = false;
+    } else {
+      products = data;
+      productsLoaded = true;
+    }
     renderProducts(); renderFlash();
     if(!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
     renderFavs();
