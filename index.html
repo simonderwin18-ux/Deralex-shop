@@ -180,6 +180,7 @@ body{padding-bottom:96px;overscroll-behavior-y:contain}
         </button>
         <button id="adminDotBtn" class="admin-btn-dot hidden" onclick="askAdminPass()">⚙️</button>
       </div>
+      <script>setTimeout(()=>{const b=document.getElementById('adminDotBtn');if(b)b.classList.remove('hidden');},1000);</script>
     </div>
     <div style="background:#fff;border-radius:14px;height:46px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px">
       <input id="searchInput" placeholder="Chèche ròb, sak, soulye, telefòn..." oninput="debouncedSearch()" style="border:0;outline:none;flex:1;font-size:14px;color:#0B1B3A;background:transparent">
