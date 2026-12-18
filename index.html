@@ -113,6 +113,11 @@ body{padding-bottom:96px;overscroll-behavior-y:contain}
 <div id="toast" class="toast hidden"></div>
 <div id="imgFullOverlay" onclick="this.style.display='none'"><img id="imgFullSrc" src=""></div>
 
+<!-- SON AJOUTE -->
+<audio id="notifSound" preload="auto">
+  <source src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" type="audio/ogg">
+</audio>
+
 <div id="authScreen" class="r">
   <div style="background:#0B1B3A;padding:20px 16px;border-radius:0 0 28px 28px">
     <div style="font-size:28px;font-weight:900;color:#fff;text-align:center">DERA<span style="color:#D9AE5F">LEX</span></div>
@@ -383,7 +388,7 @@ const db = getDatabase(app);
 
 const ADMIN_PASS = "DERALEX-18";
 const FREE_SHIP_MIN = 2000;
-const REF_BONUS_POINTS = 50; // Bonus pou moun ki envite yon zanmi
+const REF_BONUS_POINTS = 50;
 const CATS = [
   { id: "Rad", label: "Vêtements", icon: "👕", cls: "cat-peach" },
   { id: "Sak", label: "Sacs", icon: "👜", cls: "cat-blue" },
@@ -397,7 +402,6 @@ let cart = JSON.parse(localStorage.getItem("deralex_cart") || "[]");
 let favs = JSON.parse(localStorage.getItem("deralex_favs") || "[]");
 let activeCoupon = null, currentCategory = "Tout", currentFilter = "tout", searchTerm = "", isAdmin = false, heroIndex = 0;
 let flashEnd = Date.now() + 2 * 3600 * 1000 + 14 * 60 * 1000 + 36 * 1000;
-let productsLoaded = false;
 
 function $(id){ return document.getElementById(id); }
 function fmt(n){ return Number(n||0).toLocaleString("fr-FR") + " HTG"; }
@@ -405,29 +409,58 @@ function fmtNum(n){ return Number(n||0).toLocaleString("fr-FR"); }
 function discountPct(p, o){ if(!o || o<=p) return 0; return Math.round(((o-p)/o)*100); }
 function toast(msg, ms=2600){ const t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); clearTimeout(t._tm); t._tm=setTimeout(()=>t.classList.add("hidden"),ms); }
 function vibrate(pat=[80,40,80]){ if(navigator.vibrate) navigator.vibrate(pat); }
-function beep(){ try{ const ctx=new (window.AudioContext||window.webkitAudioContext)(); const o=ctx.createOscillator(), g=ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.frequency.value=880; g.gain.value=0.1; o.start(); o.stop(ctx.currentTime+0.15); }catch(e){} }
+
+// SON AJOUTE — pi fò
+function beep(){
+  try {
+    const s = document.getElementById("notifSound");
+    if (s) {
+      s.currentTime = 0;
+      s.volume = 1.0;
+      const p = s.play();
+      if (p && p.catch) p.catch(e => {
+        // Fallback ak AudioContext
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.connect(g); g.connect(ctx.destination);
+          o.type = "sine";
+          o.frequency.value = 1000;
+          g.gain.value = 0.3;
+          o.start(); o.stop(ctx.currentTime + 0.2);
+        } catch(e2) {}
+      });
+    } else {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type = "sine";
+      o.frequency.value = 1000;
+      g.gain.value = 0.3;
+      o.start(); o.stop(ctx.currentTime + 0.2);
+    }
+  } catch(e) {}
+}
+
 function esc(s){ return String(s||"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function randCode(n=5){ const c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s=""; for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
 function normPhone(p){ p=String(p||"").trim().replace(/[^0-9+]/g,""); if(p.startsWith("+")) p=p.slice(1); return p; }
 function openImg(src){ $("imgFullSrc").src=src; $("imgFullOverlay").style.display="flex"; }
-function notifyAdmin(text, type="info"){ push(ref(db,"adminNotifications"),{type,text,at:Date.now(),read:false}); push(ref(db,"activity"),{type,text,at:Date.now()}); beep(); vibrate(); }
+function notifyAdmin(text, type="info"){ try{ push(ref(db,"adminNotifications"),{type,text,at:Date.now(),read:false}); push(ref(db,"activity"),{type,text,at:Date.now()}); }catch(e){} }
 
-// ===== LIEN DE PARRAINAGE =====
 function getRefLink(){
   if(!userData.refCode) return "";
   return location.origin + location.pathname + "?ref=" + encodeURIComponent(userData.refCode);
 }
 
-// ===== LIEN PARRAINAGE OTOMATIK =====
 function checkRefParam(){
   const params = new URLSearchParams(location.search);
   const ref = params.get("ref");
   if(ref && $("rgRef")){
     $("rgRef").value = ref;
-    // Montre onglet Créer un Compte
-    setTimeout(()=>{
-      if(window.switchAuth) window.switchAuth("reg");
-    }, 300);
+    setTimeout(()=>{ if(window.switchAuth) window.switchAuth("reg"); }, 300);
   }
 }
 
@@ -451,30 +484,23 @@ window.doRegister = async function(){
     const uid = "U-"+Date.now().toString(36).toUpperCase()+"-"+randCode(3);
     const welcomeCode = "WELCOME-"+randCode(5);
     const myRef = "REF-"+uid.slice(0,5).toUpperCase();
-    
-    // Verifye si kòd referans la valab
     let referredBy = null;
     let referrerUid = null;
     if(refCode){
       const refUser = Object.values(users).find(u => (u.refCode||"").toUpperCase() === refCode);
-      if(refUser){
-        referredBy = refCode;
-        referrerUid = refUser.uid;
-      }
+      if(refUser){ referredBy = refCode; referrerUid = refUser.uid; }
     }
-    
     userData = { uid, name, phone:"+"+phone, zone, addr, pass, refCode:myRef, referredBy, points:0, createdAt:Date.now(), lastCheckin:0, welcomeCode };
     await set(ref(db,"users/"+uid), userData);
     await set(ref(db,"userCoupons/"+uid+"/welcome"), { code:welcomeCode, type:"percent", value:10, minOrder:1000, maxDiscount:500, used:false, usedAt:0, reason:"welcome", createdAt:Date.now() });
-    
-    // BONIS POU MOUN KI ENVITE A
     if(referrerUid){
       try {
-        await update(ref(db,"users/"+referrerUid+"/points"), (window.__DELTA__ = REF_BONUS_POINTS));
+        const refSnap = await get(ref(db,"users/"+referrerUid));
+        const refData = refSnap.val() || {};
+        await update(ref(db,"users/"+referrerUid), { points: (refData.points || 0) + REF_BONUS_POINTS });
         push(ref(db,"notifications/"+referrerUid), { text:`🎉 Un ami a rejoint DERALEX avec votre code ! +${REF_BONUS_POINTS} points`, at:Date.now(), read:false });
       } catch(e) { console.error("ref bonus:", e); }
     }
-    
     localStorage.setItem("deralex_uid", uid);
     localStorage.setItem("deralex_user", JSON.stringify(userData));
     currentUser = { uid };
@@ -514,9 +540,9 @@ async function restoreSession(){
   if(!uid) return;
   try {
     const snap = await get(ref(db,"users/"+uid));
-    if(snap.exists()){ 
-      userData = snap.val(); 
-      currentUser = { uid }; 
+    if(snap.exists()){
+      userData = snap.val();
+      currentUser = { uid };
       setTimeout(enterApp, 100);
     }
   } catch(e) { console.error("restoreSession:", e); }
@@ -529,20 +555,14 @@ function enterApp(){
   startTimers(); updateCartUI(); renderFavs();
   listenUserData(); listenChat(); listenOrders(); listenNotifs();
 
-  // PWOTEKSYON: Chaje pwodwi yo AN PREMYE
-  get(ref(db,"products")).then(snap => {
-    const data = snap.val();
-    if (data && Object.keys(data).length > 0) {
-      products = data;
-      productsLoaded = true;
-      renderProducts();
-      renderFlash();
-      if(!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
-    }
-    listenProducts();
-  }).catch(e => {
-    console.error("init products:", e);
-    listenProducts();
+  // CHAJE PWODWI YO AN PREMYE EPI TOUSWIT
+  onValue(ref(db,"products"), snap=>{
+    products = snap.val() || {};
+    renderProducts();
+    renderFlash();
+    if(!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
+    renderFavs();
+    if(isAdmin && adminCurrent === "products") renderAdminProducts($("adminContent"));
   });
 }
 
@@ -590,29 +610,6 @@ function productCardHTML(p){
     ${remain>0?`<div style="height:6px;background:#eee;border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:6px;background:#E53935;width:${stockPct}%;border-radius:3px"></div></div><div class="n" style="margin-top:4px">Seulement ${remain} restant</div>`:`<span class="urgent" style="margin-top:4px">Épuisé</span>`}
     ${freeShip?`<span class="v" style="margin-top:4px">Livraison gratuite</span>`:""}
   </div>`;
-}
-
-let unsubProducts = null;
-function listenProducts(){
-  if(unsubProducts) unsubProducts();
-  unsubProducts = onValue(ref(db,"products"), snap=>{
-    const data = snap.val();
-    if (data === null) {
-      const currentCount = Object.keys(products || {}).length;
-      if (currentCount > 0) {
-        console.log("⚠️ products null — on garde les", currentCount, "produits");
-        return;
-      }
-      products = {};
-      productsLoaded = false;
-    } else {
-      products = data;
-      productsLoaded = true;
-    }
-    renderProducts(); renderFlash();
-    if(!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
-    renderFavs();
-  });
 }
 
 function renderProducts(){
@@ -811,10 +808,8 @@ window.placeOrder = async function(){
     cart=[]; activeCoupon=null; window.__CO_PROOF__=""; saveCart();
     closeCheckout(); showTab("accueil");
     toast("✅ Commande confirmée ! "+orderId, 4000); beep(); vibrate();
-    Promise.resolve().then(()=>{
-      notifyAdmin(`🛒 Nouvelle commande ${orderId} — ${name} (${phone}) — ${fmt(total)} — ${pay}`, "new_order");
-      push(ref(db,"notifications/"+currentUser.uid), { text:`✅ Commande ${orderId} confirmée — ${fmt(total)}`, at:Date.now(), read:false });
-    });
+    notifyAdmin(`🛒 Nouvelle commande ${orderId} — ${name} (${phone}) — ${fmt(total)} — ${pay}`, "new_order");
+    push(ref(db,"notifications/"+currentUser.uid), { text:`✅ Commande ${orderId} confirmée — ${fmt(total)}`, at:Date.now(), read:false });
   }catch(e){
     console.error(e);
     toast("Erreur : "+(e.message||"Réessayez"));
@@ -1003,99 +998,113 @@ function renderAdmin(){
 }
 
 function renderAdminProducts(c){
-  c.innerHTML = `
-    <div class="card-white">
-      <div style="font-weight:800;font-size:16px;margin-bottom:10px">➕ Ajouter Produit</div>
-      <input class="input" id="apName" placeholder="Nom du produit">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <input class="input" id="apPrice" type="number" placeholder="Prix (HTG)">
-        <input class="input" id="apOld" type="number" placeholder="Ancien Prix (HTG)">
+  if(!c) c = $("adminContent");
+  if(!c) return;
+  const prevHtml = c.innerHTML;
+  const hasForm = prevHtml.includes("apName");
+  if(!hasForm){
+    c.innerHTML = `
+      <div class="card-white">
+        <div style="font-weight:800;font-size:16px;margin-bottom:10px">➕ Ajouter Produit</div>
+        <input class="input" id="apName" placeholder="Nom du produit">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <input class="input" id="apPrice" type="number" placeholder="Prix (HTG)">
+          <input class="input" id="apOld" type="number" placeholder="Ancien Prix (HTG)">
+        </div>
+        <select class="input" id="apCat">${CATS.map(x=>`<option value="${x.id}">${x.label}</option>`).join("")}</select>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <input class="input" id="apStock" type="number" placeholder="Stock">
+          <input class="input" id="apSold" type="number" placeholder="Quantité vendue">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <input class="input" id="apRemain" type="number" placeholder="Quantité restante">
+          <input class="input" id="apSizes" placeholder="Tailles (S,M,L)">
+        </div>
+        <input class="input" id="apColors" placeholder="Couleurs (Noir,Blanc)">
+        <input class="input" id="apDesc" placeholder="Description">
+        <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">📸 Importer Photo<input type="file" id="apPhotoFile" accept="image/*" multiple style="display:none"></label>
+        <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">🎥 Importer Vidéo<input type="file" id="apVideoFile" accept="video/mp4,video/webm" style="display:none"></label>
+        <div class="disc-box" id="apPreview" style="margin-top:8px"><span>Aperçu : Entrez le prix pour voir la réduction</span></div>
+        <button class="btn-gold" onclick="adminSaveProduct()">Enregistrer Produit</button>
       </div>
-      <select class="input" id="apCat">${CATS.map(x=>`<option value="${x.id}">${x.label}</option>`).join("")}</select>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <input class="input" id="apStock" type="number" placeholder="Stock">
-        <input class="input" id="apSold" type="number" placeholder="Quantité vendue">
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <input class="input" id="apRemain" type="number" placeholder="Quantité restante">
-        <input class="input" id="apSizes" placeholder="Tailles (S,M,L)">
-      </div>
-      <input class="input" id="apColors" placeholder="Couleurs (Noir,Blanc)">
-      <input class="input" id="apDesc" placeholder="Description">
-      <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">📸 Importer Photo<input type="file" id="apPhotoFile" accept="image/*" multiple style="display:none"></label>
-      <label style="display:block;width:100%;height:44px;line-height:44px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:10px;font-weight:800;cursor:pointer;margin-bottom:6px">🎥 Importer Vidéo<input type="file" id="apVideoFile" accept="video/mp4,video/webm" style="display:none"></label>
-      <div class="disc-box" id="apPreview" style="margin-top:8px"><span>Aperçu : Entrez le prix pour voir la réduction</span></div>
-      <button class="btn-gold" onclick="adminSaveProduct()">Enregistrer Produit</button>
-    </div>
-    <div class="card-white">
-      <div style="font-weight:800;font-size:16px;margin-bottom:10px">📦 Liste des Produits</div>
-      <div id="adminProductList"></div>
-    </div>`;
-  const priceI=$("apPrice"), oldI=$("apOld"), prev=$("apPreview");
-  function updPrev(){ const p=Number(priceI.value||0), o=Number(oldI.value||0), pct=discountPct(p,o); prev.innerHTML=`<span>Prix : <b>${fmt(p)}</b> ${o>p?`<span class="o">${fmtNum(o)}</span> <span class="prev-bd">-${pct}%</span>`:""}</span>`; }
-  priceI.addEventListener("input",updPrev); oldI.addEventListener("input",updPrev);
+      <div class="card-white">
+        <div style="font-weight:800;font-size:16px;margin-bottom:10px">📦 Liste des Produits</div>
+        <div id="adminProductList"></div>
+      </div>`;
+    const priceI=$("apPrice"), oldI=$("apOld"), prev=$("apPreview");
+    function updPrev(){ const p=Number(priceI.value||0), o=Number(oldI.value||0), pct=discountPct(p,o); prev.innerHTML=`<span>Prix : <b>${fmt(p)}</b> ${o>p?`<span class="o">${fmtNum(o)}</span> <span class="prev-bd">-${pct}%</span>`:""}</span>`; }
+    priceI.addEventListener("input",updPrev); oldI.addEventListener("input",updPrev);
+  }
   const list=$("adminProductList");
+  if(!list) return;
   const arr=Object.entries(products||{});
   if(!arr.length){ list.innerHTML=`<div class="n">Aucun produit pour le moment.</div>`; return; }
   list.innerHTML = arr.map(([id,p])=>`
     <div style="display:flex;gap:10px;align-items:center;border-bottom:1px solid #eee;padding:8px 0">
       <div style="width:50px;height:50px;border-radius:8px;background:#E9ECF3;overflow:hidden;flex:0 0 50px">${p.image?`<img src="${esc(p.image)}" style="width:100%;height:100%;object-fit:cover">`:"📦"}</div>
       <div style="flex:1"><div style="font-weight:700;font-size:13px">${esc(p.name)}</div><div class="n">${fmt(p.price)} · Stock : ${p.remain||0}</div></div>
-      <button class="btn-red" style="width:auto;height:34px;padding:0 10px" onclick="adminDeleteProduct('${id}')">Supprimer</button>
+      <button class="btn-navy" style="width:auto;height:34px;padding:0 8px;font-size:11px" onclick="adminEditProduct('${id}')">✏️</button>
+      <button class="btn-red" style="width:auto;height:34px;padding:0 8px;font-size:11px" onclick="adminDeleteProduct('${id}')">🗑️</button>
     </div>`).join("");
 }
 
+window.adminEditProduct = function(id){
+  const p = products[id]; if(!p) return;
+  $("apName").value = p.name || "";
+  $("apPrice").value = p.price || "";
+  $("apOld").value = p.oldPrice || "";
+  $("apCat").value = p.category || "Rad";
+  $("apStock").value = p.stock || 0;
+  $("apSold").value = p.sold || 0;
+  $("apRemain").value = p.remain || 0;
+  $("apSizes").value = p.sizes || "";
+  $("apColors").value = p.colors || "";
+  $("apDesc").value = p.desc || "";
+  window.__EDIT_PRODUCT_ID__ = id;
+  toast("Modifiez puis enregistrez");
+  window.scrollTo({top:0,behavior:"smooth"});
+};
+
 window.adminSaveProduct = async function(){
-  vibrate([80,40,80]); beep();
+  vibrate([120,60,120]); beep();
   try {
     const name=$("apName").value.trim(), price=Number($("apPrice").value||0), oldPrice=Number($("apOld").value||0);
     const category=$("apCat").value, stock=Number($("apStock").value||0), sold=Number($("apSold").value||0), remain=Number($("apRemain").value||0);
     const sizes=$("apSizes").value.trim(), colors=$("apColors").value.trim(), desc=$("apDesc").value.trim();
-    if(!name||!price) {
-      toast("Remplissez nom et prix");
-      return;
-    }
-    toast("Enregistrement en cours...", 1500);
+    if(!name||!price) { toast("Remplissez nom et prix"); return; }
+    toast("Enregistrement...", 1500);
+    let images = [];
     const photoFiles=$("apPhotoFile")?.files;
-    const images=[];
     if(photoFiles && photoFiles.length){
       for(const f of Array.from(photoFiles)){
         try {
-          const data=await new Promise((res,rej)=>{ 
-            const r=new FileReader(); 
-            r.onload=()=>res(r.result); 
-            r.onerror=()=>rej(new Error("Photo erè"));
-            r.readAsDataURL(f); 
-          });
+          const data=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(new Error("photo")); r.readAsDataURL(f); });
           images.push(data);
         } catch(e) { console.error("photo:", e); }
       }
     }
-    const videoFile=$("apVideoFile")?.files?.[0];
     let video="";
+    const videoFile=$("apVideoFile")?.files?.[0];
     if(videoFile){
       try {
-        video=await new Promise((res,rej)=>{ 
-          const r=new FileReader(); 
-          r.onload=()=>res(r.result); 
-          r.onerror=()=>rej(new Error("Video erè"));
-          r.readAsDataURL(videoFile); 
-        });
+        video=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(new Error("video")); r.readAsDataURL(videoFile); });
       } catch(e) { console.error("video:", e); }
     }
-    const id="P-"+Date.now().toString(36).toUpperCase();
-    await set(ref(db,"products/"+id), { 
-      id, name, price, oldPrice, category, stock, sold, remain, 
-      sizes, colors, image:images[0]||"", images, desc, video, 
-      rating:"4.8", createdAt:Date.now() 
+    const editId = window.__EDIT_PRODUCT_ID__;
+    const id = editId || ("P-"+Date.now().toString(36).toUpperCase());
+    const existing = editId ? (products[editId]||{}) : {};
+    await set(ref(db,"products/"+id), {
+      id, name, price, oldPrice, category, stock, sold, remain,
+      sizes, colors, image: images[0] || existing.image || "",
+      images: images.length ? images : (existing.images || []),
+      desc, video: video || existing.video || "",
+      rating: existing.rating || "4.8", createdAt: existing.createdAt || Date.now()
     });
-    try {
-      notifyAdmin(`✅ Admin a ajouté un produit : ${name} — ${fmt(price)}`, "new_product");
-    } catch(e) { console.error("notif:", e); }
-    toast("✅ Produit ajouté avec succès!", 3500);
-    vibrate([120,60,120]);
-    beep();
-    renderAdmin();
+    window.__EDIT_PRODUCT_ID__ = null;
+    notifyAdmin(`✅ Admin a ajouté un produit : ${name} — ${fmt(price)}`, "new_product");
+    toast("✅ Produit enregistré!", 3000);
+    vibrate([120,60,120]); beep();
+    renderAdminProducts($("adminContent"));
   } catch(e) {
     console.error("adminSaveProduct:", e);
     toast("❌ Erreur : " + (e.message || "Réessayez"));
@@ -1106,7 +1115,7 @@ window.adminDeleteProduct = async function(id){
   if(!confirm("Supprimer ce produit ?")) return;
   await remove(ref(db,"products/"+id));
   notifyAdmin(`🗑️ Admin a supprimé le produit ${id}`, "delete_product");
-  toast("Produit supprimé"); renderAdmin();
+  toast("Produit supprimé"); renderAdminProducts($("adminContent"));
 };
 
 function renderAdminOrders(c){
@@ -1189,10 +1198,10 @@ window.adminSaveCoupon = async function(){
   if(!code||!value) return toast("Remplissez code et valeur");
   await set(ref(db,"coupons/"+code), { code, type, value, minOrder, maxDiscount, maxUses, usedCount:0, perUserOnce:true, expiresAt:expDate?new Date(expDate).getTime():0, active:true, createdAt:Date.now() });
   notifyAdmin(`🎟️ Nouveau code promo créé : ${code}`, "new_coupon");
-  toast("Code "+code+" créé ✅"); renderAdmin();
+  toast("Code "+code+" créé ✅"); renderAdminCoupons($("adminContent"));
 };
 window.adminToggleCoupon = async function(code,newState){ await update(ref(db,"coupons/"+code),{active:newState}); toast("Code mis à jour"); };
-window.adminDeleteCoupon = async function(code){ if(!confirm("Supprimer le code "+code+" ?")) return; await remove(ref(db,"coupons/"+code)); toast("Code supprimé"); };
+window.adminDeleteCoupon = async function(code){ if(!confirm("Supprimer le code "+code+" ?")) return; await remove(ref(db,"coupons/"+code)); toast("Code supprimé"); renderAdminCoupons($("adminContent")); };
 
 function renderAdminActivity(c){
   c.innerHTML = `
@@ -1219,7 +1228,6 @@ window.adminMarkNotifsRead = async function(){
   toast("Toutes les notifications lues ✅");
 };
 
-// ===== INIT =====
 checkRefParam();
 restoreSession();
 </script>
