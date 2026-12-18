@@ -1223,6 +1223,177 @@ restoreSession();
 
 // ===== EXPORT POUR AUTRES SCRIPTS =====
 window.__DERALEX__ = { db, ref, set, get, push, update, remove, onValue, toast, beep, vibrate, fmt, discountPct };
+  <script>
+// ===== PATCH FINAL V4: TOUT ARANJMAN POU MACHE 100% =====
+(function(){
+  // 1. Tradiksyon kategori yo an fransè
+  const newCats = [
+    { id: "Rad", label: "Vêtements", icon: "👕", cls: "cat-peach" },
+    { id: "Sak", label: "Sacs", icon: "👜", cls: "cat-blue" },
+    { id: "Soulye", label: "Chaussures", icon: "👟", cls: "cat-yellow" },
+    { id: "Elektwonik", label: "Électronique", icon: "📱", cls: "cat-blue" },
+    { id: "Kado", label: "Cadeaux", icon: "🎁", cls: "cat-yellow" }
+  ];
+
+  // 2. Modifye openCheckout pou ajoute chan prèv peman
+  const _origCheckout = window.openCheckout;
+  if (_origCheckout) {
+    window.openCheckout = function () {
+      _origCheckout.apply(this, arguments);
+      setTimeout(() => {
+        const paySelect = document.getElementById("coPay");
+        const coContent = document.getElementById("coContent");
+        if (paySelect && coContent && !document.getElementById("payExtraBox")) {
+          const extraBox = document.createElement("div");
+          extraBox.id = "payExtraBox";
+          extraBox.style.cssText = "margin-top:8px;border:2px dashed #D9AE5F;background:#FFFBF2;border-radius:10px;padding:10px";
+          extraBox.innerHTML = `
+            <div style="font-weight:800;font-size:13px;margin-bottom:6px">💳 Preuve de paiement</div>
+            <input class="input" id="coTransId" placeholder="ID / Numéro de transaction" style="margin-bottom:6px">
+            <label style="display:block;width:100%;height:40px;line-height:40px;text-align:center;background:#0B1B3A;color:#D9AE5F;border-radius:8px;font-weight:800;font-size:13px;cursor:pointer">
+              📸 Importer preuve (capture)
+              <input type="file" id="coProofFile" accept="image/*" style="display:none">
+            </label>
+            <div id="coProofPreview" style="margin-top:6px;text-align:center"></div>
+          `;
+          paySelect.parentElement.appendChild(extraBox);
+
+          const proofFile = document.getElementById("coProofFile");
+          const proofPrev = document.getElementById("coProofPreview");
+          window.__CO_PROOF__ = "";
+          proofFile.addEventListener("change", (e) => {
+            const f = e.target.files[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => {
+              proofPrev.innerHTML = `<img src="${r.result}" style="max-width:100%;max-height:120px;border-radius:8px;border:1px solid #D9AE5F">`;
+              window.__CO_PROOF__ = r.result;
+            };
+            r.readAsDataURL(f);
+          });
+
+          function toggleExtra() {
+            extraBox.style.display = paySelect.value === "Espèces à la livraison" ? "none" : "block";
+          }
+          paySelect.addEventListener("change", toggleExtra);
+          toggleExtra();
+        }
+      }, 100);
+    };
+  }
+
+  // 3. Ranplase placeOrder nèt (rapid + prèv peman)
+  window.placeOrder = async function () {
+    if (window.__ORDER_LOCK__) return;
+    window.__ORDER_LOCK__ = true;
+
+    const btn = document.querySelector("#coContent .btn-gold");
+    const origTxt = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Traitement en cours...";
+      btn.style.opacity = "0.7";
+    }
+
+    try {
+      const D = window.__DERALEX__;
+      if (!D) throw new Error("Firebase non chargé");
+
+      const name = document.getElementById("coName").value.trim();
+      const phone = document.getElementById("coPhone").value.trim();
+      const addr = document.getElementById("coAddr").value.trim();
+      const pay = document.getElementById("coPay").value;
+      const transId = (document.getElementById("coTransId")?.value || "").trim();
+      const proofImg = window.__CO_PROOF__ || "";
+
+      if (!name || !phone || !addr) throw new Error("Remplissez nom, téléphone et adresse");
+      if (pay !== "Espèces à la livraison") {
+        if (!transId) throw new Error("Entrez l'ID de transaction");
+        if (!proofImg) throw new Error("Ajoutez la preuve de paiement");
+      }
+
+      const cart = JSON.parse(localStorage.getItem("deralex_cart") || "[]");
+      if (!cart.length) throw new Error("Votre panier est vide");
+
+      const user = JSON.parse(localStorage.getItem("deralex_user") || "{}");
+      const uid = user.uid || localStorage.getItem("deralex_uid") || "anon";
+      const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const disc = 0;
+      const freeShip = subtotal >= 2000;
+      const ship = freeShip ? 0 : 200;
+      const total = subtotal - disc + ship;
+      const orderId = "ORD-" + Date.now().toString(36).toUpperCase();
+
+      // Ekri kòmand nan Firebase
+      await D.set(D.ref(D.db, "orders/" + orderId), {
+        id: orderId, uid, name, phone, addr, pay,
+        transId, proofImg, items: cart, subtotal, discount: disc,
+        shipping: ship, total, status: "ann_attente", createdAt: Date.now()
+      });
+
+      // Reset + fèmen + mesaj siksè
+      localStorage.setItem("deralex_cart", "[]");
+      window.__CO_PROOF__ = "";
+      if (window.closeCheckout) window.closeCheckout();
+      if (window.showTab) window.showTab("accueil");
+      if (D.toast) D.toast("✅ Commande confirmée ! " + orderId, 4000);
+      if (D.beep) D.beep();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+
+      // Background: notif Admin
+      Promise.resolve().then(() => {
+        if (D.push && D.ref && D.db) {
+          D.push(D.ref(D.db, "adminNotifications"), {
+            type: "new_order",
+            text: `🛒 Nouvelle commande ${orderId} — ${name} (${phone}) — ${total} — ${pay}`,
+            at: Date.now(), read: false
+          });
+          D.push(D.ref(D.db, "activity"), {
+            type: "new_order",
+            text: `${name} a passé la commande ${orderId} (${total})`,
+            at: Date.now()
+          });
+        }
+      });
+
+    } catch (e) {
+      console.error(e);
+      if (window.__DERALEX__?.toast) window.__DERALEX__.toast("Erreur : " + (e.message || "Réessayez"));
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origTxt;
+        btn.style.opacity = "1";
+      }
+    } finally {
+      setTimeout(() => {
+        window.__ORDER_LOCK__ = false;
+        if (btn && document.body.contains(btn)) {
+          btn.disabled = false;
+          btn.textContent = origTxt;
+          btn.style.opacity = "1";
+        }
+      }, 1000);
+    }
+  };
+
+  // 4. Notif lè Admin ajoute pwodwi
+  const _origAdminSave = window.adminSaveProduct;
+  if (_origAdminSave) {
+    window.adminSaveProduct = async function () {
+      try {
+        await _origAdminSave.apply(this, arguments);
+        if (window.__DERALEX__?.beep) window.__DERALEX__.beep();
+        if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+        if (window.__DERALEX__?.toast) window.__DERALEX__.toast("✅ Produit ajouté avec succès!", 3500);
+      } catch (e) {
+        console.error(e);
+        if (window.__DERALEX__?.toast) window.__DERALEX__.toast("Erreur : " + e.message);
+      }
+    };
+  }
+
+  console.log("✅ DERALEX patch final V4 aktif");
+})();
 </script>
 </body>
 </html>
