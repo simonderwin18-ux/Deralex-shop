@@ -283,6 +283,12 @@ body{padding-bottom:96px;overscroll-behavior-y:contain}
         <button class="btn-gold" style="margin-top:8px" onclick="copyWelcome()">Copier le Code</button>
       </div>
       <div class="c" style="padding:14px;margin-top:12px">
+        <div style="font-weight:800;margin-bottom:8px">🎁 Mon code de parrainage</div>
+        <div id="profRefCode" class="refcode">—</div>
+        <div class="n" id="profRefCount" style="margin-top:4px"></div>
+        <button class="btn-gold" style="margin-top:8px" onclick="shareRef()">Partager avec un ami</button>
+      </div>
+      <div class="c" style="padding:14px;margin-top:12px">
         <div style="font-weight:800;margin-bottom:8px">Chat avec Admin</div>
         <div class="chat-box" id="chatBox"></div>
         <div style="display:flex;gap:6px">
@@ -377,6 +383,7 @@ const db = getDatabase(app);
 
 const ADMIN_PASS = "DERALEX-18";
 const FREE_SHIP_MIN = 2000;
+const REF_BONUS_POINTS = 50; // Bonus pou moun ki envite yon zanmi
 const CATS = [
   { id: "Rad", label: "Vêtements", icon: "👕", cls: "cat-peach" },
   { id: "Sak", label: "Sacs", icon: "👜", cls: "cat-blue" },
@@ -390,7 +397,7 @@ let cart = JSON.parse(localStorage.getItem("deralex_cart") || "[]");
 let favs = JSON.parse(localStorage.getItem("deralex_favs") || "[]");
 let activeCoupon = null, currentCategory = "Tout", currentFilter = "tout", searchTerm = "", isAdmin = false, heroIndex = 0;
 let flashEnd = Date.now() + 2 * 3600 * 1000 + 14 * 60 * 1000 + 36 * 1000;
-let productsLoaded = false; // PWOTEKSYON POU PA VIDE PWODWI YO
+let productsLoaded = false;
 
 function $(id){ return document.getElementById(id); }
 function fmt(n){ return Number(n||0).toLocaleString("fr-FR") + " HTG"; }
@@ -405,6 +412,25 @@ function normPhone(p){ p=String(p||"").trim().replace(/[^0-9+]/g,""); if(p.start
 function openImg(src){ $("imgFullSrc").src=src; $("imgFullOverlay").style.display="flex"; }
 function notifyAdmin(text, type="info"){ push(ref(db,"adminNotifications"),{type,text,at:Date.now(),read:false}); push(ref(db,"activity"),{type,text,at:Date.now()}); beep(); vibrate(); }
 
+// ===== LIEN DE PARRAINAGE =====
+function getRefLink(){
+  if(!userData.refCode) return "";
+  return location.origin + location.pathname + "?ref=" + encodeURIComponent(userData.refCode);
+}
+
+// ===== LIEN PARRAINAGE OTOMATIK =====
+function checkRefParam(){
+  const params = new URLSearchParams(location.search);
+  const ref = params.get("ref");
+  if(ref && $("rgRef")){
+    $("rgRef").value = ref;
+    // Montre onglet Créer un Compte
+    setTimeout(()=>{
+      if(window.switchAuth) window.switchAuth("reg");
+    }, 300);
+  }
+}
+
 window.switchAuth = function(mode){
   $("tabBtnLogin").classList.toggle("active", mode==="login");
   $("tabBtnReg").classList.toggle("active", mode==="reg");
@@ -413,39 +439,72 @@ window.switchAuth = function(mode){
 };
 
 window.doRegister = async function(){
-  const name=$("rgName").value.trim(), phoneRaw=$("rgPhone").value.trim(), zone=$("rgZone").value, addr=$("rgAddr").value.trim(), pass=$("rgPass").value.trim(), refCode=$("rgRef").value.trim();
-  const phone=normPhone(phoneRaw);
-  if(!name||!phone||!addr) return toast("Remplissez nom, téléphone et adresse");
-  if(!/^\d{4}$/.test(pass)) return toast("Le code doit être 4 chiffres");
-  const snap = await get(ref(db,"users"));
-  const users = snap.val()||{};
-  if(Object.values(users).some(u=>normPhone(u.phone)===phone)) return toast("Ce numéro a déjà un compte ! Connectez-vous ou utilisez un autre numéro.", 4000);
-  const uid = "U-"+Date.now().toString(36).toUpperCase()+"-"+randCode(3);
-  const welcomeCode = "WELCOME-"+randCode(5);
-  const myRef = "REF-"+uid.slice(0,5).toUpperCase();
-  userData = { uid, name, phone:"+"+phone, zone, addr, pass, refCode:myRef, referredBy:refCode||null, points:0, createdAt:Date.now(), lastCheckin:0, welcomeCode };
-  await set(ref(db,"users/"+uid), userData);
-  await set(ref(db,"userCoupons/"+uid+"/welcome"), { code:welcomeCode, type:"percent", value:10, minOrder:1000, maxDiscount:500, used:false, usedAt:0, reason:"welcome", createdAt:Date.now() });
-  localStorage.setItem("deralex_uid", uid);
-  localStorage.setItem("deralex_user", JSON.stringify(userData));
-  currentUser = { uid };
-  notifyAdmin(`🆕 Nouveau client : ${name} (+${phone}) — Bonus bienvenue : ${welcomeCode}`, "new_user");
-  toast("Compte créé ! Bonus : "+welcomeCode, 4000);
-  enterApp();
+  vibrate(); beep();
+  try {
+    const name=$("rgName").value.trim(), phoneRaw=$("rgPhone").value.trim(), zone=$("rgZone").value, addr=$("rgAddr").value.trim(), pass=$("rgPass").value.trim(), refCode=$("rgRef").value.trim().toUpperCase();
+    const phone=normPhone(phoneRaw);
+    if(!name||!phone||!addr) return toast("Remplissez nom, téléphone et adresse");
+    if(!/^\d{4}$/.test(pass)) return toast("Le code doit être 4 chiffres");
+    const snap = await get(ref(db,"users"));
+    const users = snap.val()||{};
+    if(Object.values(users).some(u=>normPhone(u.phone)===phone)) return toast("Ce numéro a déjà un compte ! Connectez-vous ou utilisez un autre numéro.", 4000);
+    const uid = "U-"+Date.now().toString(36).toUpperCase()+"-"+randCode(3);
+    const welcomeCode = "WELCOME-"+randCode(5);
+    const myRef = "REF-"+uid.slice(0,5).toUpperCase();
+    
+    // Verifye si kòd referans la valab
+    let referredBy = null;
+    let referrerUid = null;
+    if(refCode){
+      const refUser = Object.values(users).find(u => (u.refCode||"").toUpperCase() === refCode);
+      if(refUser){
+        referredBy = refCode;
+        referrerUid = refUser.uid;
+      }
+    }
+    
+    userData = { uid, name, phone:"+"+phone, zone, addr, pass, refCode:myRef, referredBy, points:0, createdAt:Date.now(), lastCheckin:0, welcomeCode };
+    await set(ref(db,"users/"+uid), userData);
+    await set(ref(db,"userCoupons/"+uid+"/welcome"), { code:welcomeCode, type:"percent", value:10, minOrder:1000, maxDiscount:500, used:false, usedAt:0, reason:"welcome", createdAt:Date.now() });
+    
+    // BONIS POU MOUN KI ENVITE A
+    if(referrerUid){
+      try {
+        await update(ref(db,"users/"+referrerUid+"/points"), (window.__DELTA__ = REF_BONUS_POINTS));
+        push(ref(db,"notifications/"+referrerUid), { text:`🎉 Un ami a rejoint DERALEX avec votre code ! +${REF_BONUS_POINTS} points`, at:Date.now(), read:false });
+      } catch(e) { console.error("ref bonus:", e); }
+    }
+    
+    localStorage.setItem("deralex_uid", uid);
+    localStorage.setItem("deralex_user", JSON.stringify(userData));
+    currentUser = { uid };
+    notifyAdmin(`🆕 Nouveau client : ${name} (+${phone}) — Bonus bienvenue : ${welcomeCode}${referredBy?" — Parrainé par "+referredBy:""}`, "new_user");
+    toast("Compte créé ! Bonus : "+welcomeCode, 4000);
+    enterApp();
+  } catch(e) {
+    console.error("register:", e);
+    toast("Erreur : " + (e.message || "Réessayez"));
+  }
 };
 
 window.doLogin = async function(){
-  const phone=normPhone($("liPhone").value), pass=$("liPass").value.trim();
-  if(!phone||!pass) return toast("Remplissez téléphone et code");
-  const snap = await get(ref(db,"users"));
-  const users = snap.val()||{};
-  const found = Object.values(users).find(u=>normPhone(u.phone)===phone && String(u.pass)===pass);
-  if(!found) return toast("Numéro ou code incorrect", 3000);
-  userData = found; currentUser = { uid:found.uid };
-  localStorage.setItem("deralex_uid", found.uid);
-  localStorage.setItem("deralex_user", JSON.stringify(found));
-  enterApp();
-  toast("Bienvenue "+found.name+" ✅");
+  vibrate(); beep();
+  try {
+    const phone=normPhone($("liPhone").value), pass=$("liPass").value.trim();
+    if(!phone||!pass) return toast("Remplissez téléphone et code");
+    const snap = await get(ref(db,"users"));
+    const users = snap.val()||{};
+    const found = Object.values(users).find(u=>normPhone(u.phone)===phone && String(u.pass)===pass);
+    if(!found) return toast("Numéro ou code incorrect", 3000);
+    userData = found; currentUser = { uid:found.uid };
+    localStorage.setItem("deralex_uid", found.uid);
+    localStorage.setItem("deralex_user", JSON.stringify(found));
+    enterApp();
+    toast("Bienvenue "+found.name+" ✅");
+  } catch(e) {
+    console.error("login:", e);
+    toast("Erreur : " + (e.message || "Réessayez"));
+  }
 };
 
 window.doLogout = function(){ localStorage.removeItem("deralex_uid"); localStorage.removeItem("deralex_user"); location.reload(); };
@@ -458,7 +517,7 @@ async function restoreSession(){
     if(snap.exists()){ 
       userData = snap.val(); 
       currentUser = { uid }; 
-      setTimeout(enterApp, 100); // Tann 100ms pou DOM la pare
+      setTimeout(enterApp, 100);
     }
   } catch(e) { console.error("restoreSession:", e); }
 }
@@ -470,7 +529,7 @@ function enterApp(){
   startTimers(); updateCartUI(); renderFavs();
   listenUserData(); listenChat(); listenOrders(); listenNotifs();
 
-  // PWOTEKSYON: Chaje pwodwi yo AN PREMYE (tann li fin chaje)
+  // PWOTEKSYON: Chaje pwodwi yo AN PREMYE
   get(ref(db,"products")).then(snap => {
     const data = snap.val();
     if (data && Object.keys(data).length > 0) {
@@ -480,7 +539,6 @@ function enterApp(){
       renderFlash();
       if(!$("tab-kategori").classList.contains("hidden")) renderCatProducts();
     }
-    // Apre sa, koute chanjman yo
     listenProducts();
   }).catch(e => {
     console.error("init products:", e);
@@ -539,7 +597,6 @@ function listenProducts(){
   if(unsubProducts) unsubProducts();
   unsubProducts = onValue(ref(db,"products"), snap=>{
     const data = snap.val();
-    // PWOTEKSYON PÈMANAN: Si data a null men nou te deja gen pwodwi, PA VIDE YO
     if (data === null) {
       const currentCount = Object.keys(products || {}).length;
       if (currentCount > 0) {
@@ -737,6 +794,7 @@ window.placeOrder = async function(){
   const btn=document.querySelector("#coContent .btn-gold");
   const origTxt=btn?btn.textContent:"";
   if(btn){ btn.disabled=true; btn.textContent="Traitement en cours..."; btn.style.opacity="0.7"; }
+  vibrate(); beep();
   try{
     if(!currentUser) throw new Error("Connectez-vous d'abord");
     const name=$("coName").value.trim(), phone=$("coPhone").value.trim(), addr=$("coAddr").value.trim(), pay=$("coPay").value;
@@ -790,7 +848,7 @@ function renderFavs(){
 function listenUserData(){
   if(!currentUser) return;
   onValue(ref(db,"users/"+currentUser.uid), snap=>{
-    if(snap.exists()){ userData=snap.val(); renderProfile(); renderRewards(); renderWelcome(); }
+    if(snap.exists()){ userData=snap.val(); renderProfile(); renderRewards(); renderWelcome(); renderRefCode(); }
   });
 }
 function renderProfile(){
@@ -805,9 +863,34 @@ function renderWelcome(){
   $("welcomeCode").textContent=userData.welcomeCode;
   $("refCodeLine").textContent="Votre code de référence : "+(userData.refCode||"—");
 }
+function renderRefCode(){
+  if(!userData.refCode) return;
+  const el = $("profRefCode");
+  if(el) el.textContent = userData.refCode;
+  const cnt = $("profRefCount");
+  if(cnt){
+    get(ref(db,"users")).then(snap=>{
+      const users = snap.val()||{};
+      const count = Object.values(users).filter(u => (u.referredBy||"").toUpperCase() === userData.refCode).length;
+      cnt.textContent = count > 0 ? `🎉 ${count} ami(s) envité(s)` : "Invitez un ami pour gagner 50 points !";
+    });
+  }
+}
 window.copyWelcome = function(){
   const c=userData.welcomeCode||""; if(!c) return;
   navigator.clipboard?.writeText(c); toast("Copié : "+c);
+};
+window.shareRef = function(){
+  const ref = userData.refCode || "";
+  if(!ref) return;
+  const link = getRefLink();
+  const text = `Rejoins DERALEX avec mon code de parrainage ${ref} et profite de 10% sur ta première commande ! 👉 ${link}`;
+  if(navigator.share){
+    navigator.share({ title: "DERALEX", text }).catch(e=>console.error(e));
+  } else {
+    navigator.clipboard?.writeText(text);
+    toast("Lien copié !");
+  }
 };
 function renderRewards(){
   const pts=userData.points||0;
@@ -963,25 +1046,61 @@ function renderAdminProducts(c){
 }
 
 window.adminSaveProduct = async function(){
-  const name=$("apName").value.trim(), price=Number($("apPrice").value||0), oldPrice=Number($("apOld").value||0);
-  const category=$("apCat").value, stock=Number($("apStock").value||0), sold=Number($("apSold").value||0), remain=Number($("apRemain").value||0);
-  const sizes=$("apSizes").value.trim(), colors=$("apColors").value.trim(), desc=$("apDesc").value.trim();
-  if(!name||!price) return toast("Remplissez nom et prix");
-  const photoFiles=$("apPhotoFile")?.files;
-  const images=[];
-  if(photoFiles&&photoFiles.length){
-    for(const f of Array.from(photoFiles)){
-      const data=await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(f); });
-      images.push(data);
+  vibrate([80,40,80]); beep();
+  try {
+    const name=$("apName").value.trim(), price=Number($("apPrice").value||0), oldPrice=Number($("apOld").value||0);
+    const category=$("apCat").value, stock=Number($("apStock").value||0), sold=Number($("apSold").value||0), remain=Number($("apRemain").value||0);
+    const sizes=$("apSizes").value.trim(), colors=$("apColors").value.trim(), desc=$("apDesc").value.trim();
+    if(!name||!price) {
+      toast("Remplissez nom et prix");
+      return;
     }
+    toast("Enregistrement en cours...", 1500);
+    const photoFiles=$("apPhotoFile")?.files;
+    const images=[];
+    if(photoFiles && photoFiles.length){
+      for(const f of Array.from(photoFiles)){
+        try {
+          const data=await new Promise((res,rej)=>{ 
+            const r=new FileReader(); 
+            r.onload=()=>res(r.result); 
+            r.onerror=()=>rej(new Error("Photo erè"));
+            r.readAsDataURL(f); 
+          });
+          images.push(data);
+        } catch(e) { console.error("photo:", e); }
+      }
+    }
+    const videoFile=$("apVideoFile")?.files?.[0];
+    let video="";
+    if(videoFile){
+      try {
+        video=await new Promise((res,rej)=>{ 
+          const r=new FileReader(); 
+          r.onload=()=>res(r.result); 
+          r.onerror=()=>rej(new Error("Video erè"));
+          r.readAsDataURL(videoFile); 
+        });
+      } catch(e) { console.error("video:", e); }
+    }
+    const id="P-"+Date.now().toString(36).toUpperCase();
+    await set(ref(db,"products/"+id), { 
+      id, name, price, oldPrice, category, stock, sold, remain, 
+      sizes, colors, image:images[0]||"", images, desc, video, 
+      rating:"4.8", createdAt:Date.now() 
+    });
+    try {
+      notifyAdmin(`✅ Admin a ajouté un produit : ${name} — ${fmt(price)}`, "new_product");
+    } catch(e) { console.error("notif:", e); }
+    toast("✅ Produit ajouté avec succès!", 3500);
+    vibrate([120,60,120]);
+    beep();
+    renderAdmin();
+  } catch(e) {
+    console.error("adminSaveProduct:", e);
+    toast("❌ Erreur : " + (e.message || "Réessayez"));
+    vibrate([200,100,200]);
   }
-  const videoFile=$("apVideoFile")?.files?.[0];
-  const video=videoFile?await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(videoFile); }):"";
-  const id="P-"+Date.now().toString(36).toUpperCase();
-  await set(ref(db,"products/"+id), { id, name, price, oldPrice, category, stock, sold, remain, sizes, colors, image:images[0]||"", images, desc, video, rating:"4.8", createdAt:Date.now() });
-  notifyAdmin(`✅ Admin a ajouté un produit : ${name} — ${fmt(price)}`, "new_product");
-  toast("Produit ajouté avec succès ✅"); beep(); vibrate();
-  renderAdmin();
 };
 window.adminDeleteProduct = async function(id){
   if(!confirm("Supprimer ce produit ?")) return;
@@ -1026,6 +1145,7 @@ function renderAdminCustomers(c){
         <div style="font-weight:700">${esc(u.name)}</div>
         <div class="n">${esc(u.phone)} · ${esc(u.zone||"")} · ${u.points||0} points</div>
         <div class="n">Bonus : ${esc(u.welcomeCode||"—")} · Réf : ${esc(u.refCode||"—")}</div>
+        ${u.referredBy?`<div class="n">🎁 Parrainé par : ${esc(u.referredBy)}</div>`:""}
       </div>`).join("");
   });
 }
@@ -1099,6 +1219,8 @@ window.adminMarkNotifsRead = async function(){
   toast("Toutes les notifications lues ✅");
 };
 
+// ===== INIT =====
+checkRefParam();
 restoreSession();
 </script>
 </body>
