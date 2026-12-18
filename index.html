@@ -1658,6 +1658,29 @@ window.adminMarkNotifsRead = async function () {
     if (btn) btn.classList.remove("hidden");
   }, 1000);
 })();
+// ===== PATCH: NOTIFIKASYON ADMIN LÈ PWODWI AJOUTE =====
+(function(){
+  // Ranplase adminSaveProduct la pou l ajoute son + vibre + toast
+  const _origSave = window.adminSaveProduct;
+  window.adminSaveProduct = async function () {
+    try {
+      await _origSave.apply(this, arguments);
+      // Apre sove, fè son + vibre + notif
+      if (window.__DERALEX__) {
+        window.__DERALEX__.beep();
+        window.__DERALEX__.vibrate([100, 50, 100]);
+        window.__DERALEX__.toast("✅ Pwodwi ajoute ak siksè!", 3000);
+      }
+      // Notifikasyon navigatè (si pèmèt)
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("DERALEX", { body: "Pwodwi ajoute ak siksè!", icon: "/icon-192.png" });
+      }
+    } catch (e) {
+      console.error(e);
+      if (window.__DERALEX__) window.__DERALEX__.toast("Erè: " + e.message);
+    }
+  };
+})();
 </script>
 </body>
 </html>
