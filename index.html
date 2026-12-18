@@ -1396,7 +1396,8 @@ window.adminSaveProduct = async function () {
   const photoFiles = document.getElementById("apPhotoFile").files;
   const image = photoFiles && photoFiles[0] ? await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(photoFiles[0]); }) : "";
   const desc = document.getElementById("apDesc").value.trim();
-  const video = document.getElementById("apVideo").value.trim();
+  const videoFile = document.getElementById("apVideoFile").files[0];
+  const video = videoFile ? await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(videoFile); }) : "";
   if (!name || !price) return toast("Ranpli non ak pri");
   const id = "P-" + Date.now().toString(36).toUpperCase();
   await set(ref(db, "products/" + id), {
